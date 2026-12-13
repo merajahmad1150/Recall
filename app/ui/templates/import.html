@@ -1,0 +1,155 @@
+{% extends "base.html" %}{% block title %}Import{% endblock %}
+{% block head %}
+<style>
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tab{padding:9px 16px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--muted);cursor:pointer;font-weight:600;font-size:14px}
+.tab.active{color:#fff;border-color:transparent}
+.tab[data-t=web].active{background:linear-gradient(135deg,#58a6ff,#2ea6a0)}
+.tab[data-t=drive].active{background:linear-gradient(135deg,#3fb950,#d29922)}
+.tab[data-t=local].active{background:linear-gradient(135deg,#f0883e,#f778ba)}
+.tab[data-t=paste].active{background:linear-gradient(135deg,#a371f7,#58a6ff)}
+.pane{display:none}.pane.active{display:block}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px}
+.panel h3{margin:0 0 6px;font-size:15px}.hint{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+.row input[type=text],.row input[type=number],.row select,textarea{background:var(--bg,#0d1117);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:14px}
+.row input.grow{flex:1;min-width:220px}
+textarea.big{width:100%;min-height:240px;font-family:inherit;line-height:1.5}
+.btn-g{border:none;color:#fff;padding:9px 16px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px}
+.g1{background:linear-gradient(135deg,#58a6ff,#a371f7)}.g2{background:linear-gradient(135deg,#3fb950,#2ea6a0)}.g3{background:linear-gradient(135deg,#f0883e,#f778ba)}.g4{background:linear-gradient(135deg,#d29922,#f85149)}
+.logbox{background:#0a0e14;border:1px solid var(--border);border-radius:8px;padding:10px;max-height:260px;overflow:auto;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;margin-top:8px}
+.logbox .imp{color:#7ee787}.logbox .warn{color:#e3b341}.logbox .dim{color:#6e7681}
+.stat{display:inline-block;margin:2px 10px 2px 0;font-size:13px;color:var(--muted)}.stat b{color:var(--text)}
+.piece{border:1px solid var(--border);border-radius:10px;padding:10px;margin:8px 0;background:var(--bg,#0d1117)}
+.piece .pr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.piece select,.piece input[type=text]{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:13px}
+.piece pre{margin:0;white-space:pre-wrap;font-family:inherit;max-height:140px;overflow:auto;font-size:13px;opacity:.9}
+.badge{font-size:11px;padding:2px 8px;border-radius:20px;background:#a371f733;color:#c9a7ff}
+.ok{color:#3fb950}.bad{color:#f85149}
+</style>
+{% endblock %}
+{% block content %}
+<div class="topbar"><h2>📥 Import</h2></div>
+<div class="content">
+ <div class="tabs">
+  <div class="tab active" data-t="web" onclick="tab('web')" title="Read a whole website into Recall">🌐 Website</div>
+  <div class="tab" data-t="drive" onclick="tab('drive')" title="A shared Google Drive folder or file">☁️ Google Drive</div>
+  <div class="tab" data-t="local" onclick="tab('local')" title="A folder on this computer (also a Google Drive for desktop copy)">📁 Folder on this PC</div>
+  <div class="tab" data-t="paste" onclick="tab('paste')" title="Paste a huge mixed text; Recall sorts it into labelled pieces">🧠 Smart paste</div>
+ </div>
+
+ <div class="pane active" id="p-web"><div class="panel">
+  <h3>🌐 Import a whole website</h3>
+  <div class="hint">Texts, blogs, images, documents and video links are saved in Recall's own database. Afterwards you can ask questions about the site and Recall answers from the saved copy. It stays on the same site, obeys robots.txt and pauses between requests.</div>
+  <div class="row"><input type="text" class="grow" id="w-url" placeholder="https://www.example.com"><input type="text" id="w-col" placeholder="Collection name (optional)"></div>
+  <div class="row">
+   <label>Max pages <input type="number" id="w-pages" value="300" min="1" max="5000" style="width:90px"></label>
+   <label>Depth <input type="number" id="w-depth" value="6" min="1" max="20" style="width:70px"></label>
+   <label><input type="checkbox" id="w-img" checked> images</label>
+   <label><input type="checkbox" id="w-doc" checked> documents (PDF, Word ...)</label>
+   <label><input type="checkbox" id="w-vid" checked> video links</label>
+   <label title="Slow on this PC: downloads YouTube/direct videos and transcribes them"><input type="checkbox" id="w-tr"> transcribe videos</label>
+  </div>
+  <div class="row">
+   <label><input type="checkbox" id="w-rob" checked> respect robots.txt</label>
+   <label><input type="checkbox" id="w-sub"> include sub-domains</label>
+   <label title="Only tick this if the site is on your own network"><input type="checkbox" id="w-priv"> allow local network address</label>
+  </div>
+  <button class="btn-g g1" onclick="startWeb()">▶️ Import website</button>
+ </div></div>
+
+ <div class="pane" id="p-drive"><div class="panel">
+  <h3>☁️ Import a Google Drive folder or file</h3>
+  <div class="hint">Share the folder as "Anyone with the link". PDFs, text, Word/Excel/PowerPoint, images, audio, video and every other file type are saved. Google lists at most 50 items per folder level — for bigger folders use the "Folder on this PC" tab with a Google Drive for desktop copy.</div>
+  <div class="row"><input type="text" class="grow" id="d-url" placeholder="https://drive.google.com/drive/folders/..."><input type="text" id="d-col" placeholder="Collection name" value="Google Drive"></div>
+  <div class="row"><label title="Slow on this PC (Whisper large-v3). Files are saved either way."><input type="checkbox" id="d-tr"> transcribe audio / video</label></div>
+  <button class="btn-g g2" onclick="startDrive()">▶️ Import from Google Drive</button>
+ </div></div>
+
+ <div class="pane" id="p-local"><div class="panel">
+  <h3>📁 Import a folder from this computer</h3>
+  <div class="hint">Every file in the folder and its sub-folders is imported. Your original files are never changed or deleted.</div>
+  <div class="row"><input type="text" class="grow" id="l-path" placeholder="D:\Downloads\My Folder"><input type="text" id="l-col" placeholder="Collection name (optional)"></div>
+  <div class="row"><label><input type="checkbox" id="l-tr"> transcribe audio / video</label></div>
+  <button class="btn-g g3" onclick="startLocal()">▶️ Import this folder</button>
+ </div></div>
+
+ <div class="pane" id="p-paste"><div class="panel">
+  <h3>🧠 Smart paste: one big mixed text</h3>
+  <div class="hint">Paste everything at once (Hadith, Quran references, poetry by different authors, kalaam, qasida, health tips ...). Recall cuts it into pieces and labels each one. <b>Your words are never changed</b> — pieces are cut out exactly as pasted, and a check proves nothing was lost. You review the result, then save.</div>
+  <textarea class="big" id="sp-text" placeholder="Paste here (Ctrl+V or right-click → Paste)"></textarea>
+  <div class="row">
+   <label><input type="checkbox" id="sp-ai" checked> use Gemini to help with unclear pieces <span id="sp-est" class="hint"></span></label>
+   <label><input type="checkbox" id="sp-merge" checked> join stanzas of one poem</label>
+  </div>
+  <button class="btn-g g1" onclick="spAnalyze()">🔍 Sort it</button>
+  <div id="sp-out"></div>
+ </div></div>
+
+ <div class="panel"><h3>📋 Import progress</h3><div id="job-box"><span class="hint">Nothing running.</span></div></div>
+ <div class="panel"><h3>🕘 Earlier imports</h3><div id="job-list"></div></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? "" : t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const CATS = {{ categories|tojson }};
+function tab(t){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.t===t));document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("active",x.id==="p-"+t));}
+let curJob=null, timer=null;
+async function post(url, body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return r.json();}
+async function begin(body){const d=await post("/api/import/start",body); if(d.error){alert(d.error);return;} curJob=d.id; poll();}
+function startWeb(){begin({kind:"web",url:$("w-url").value,collection:$("w-col").value,max_pages:+$("w-pages").value,max_depth:+$("w-depth").value,images:$("w-img").checked,documents:$("w-doc").checked,videos:$("w-vid").checked,transcribe_videos:$("w-tr").checked,respect_robots:$("w-rob").checked,include_subdomains:$("w-sub").checked,allow_private:$("w-priv").checked});}
+function startDrive(){begin({kind:"drive",url:$("d-url").value,collection:$("d-col").value,transcribe:$("d-tr").checked});}
+function startLocal(){begin({kind:"local",path:$("l-path").value,collection:$("l-col").value,transcribe:$("l-tr").checked});}
+function colour(l){return /FAILED|error|->\s*HTTP [45]|failed/i.test(l)?"warn":(/finished|saved|done|updated page/i.test(l)?"imp":"dim");}
+async function poll(){
+  if(!curJob)return; clearTimeout(timer);
+  const j=await (await fetch("/api/import/status/"+curJob)).json();
+  const c=Object.entries(j.counters||{}).map(([k,v])=>`<span class="stat">${esc(k)} <b>${v}</b></span>`).join("");
+  $("job-box").innerHTML=`<div><b>${esc(j.title)}</b> — <span class="${j.state==='done'?'ok':j.state==='error'?'bad':''}">${j.state}</span> · ${j.seconds}s
+   ${j.state==='running'?`<button class="btn-g g4" style="padding:4px 10px" onclick="cancelJob()">⏹ Cancel</button>`:''}</div>${c}
+   ${j.summary?`<div class="hint">${esc(j.summary)}</div>`:''}
+   <div class="logbox">${(j.log||[]).map(l=>`<div class="${colour(l)}">${esc(l)}</div>`).join("")}</div>`;
+  const lb=$("job-box").querySelector(".logbox"); if(lb) lb.scrollTop=lb.scrollHeight;
+  if(j.state==="running"||j.state==="queued") timer=setTimeout(poll,1500); else loadJobs();
+}
+async function cancelJob(){await post("/api/import/cancel/"+curJob,{});}
+async function loadJobs(){
+  const d=await (await fetch("/api/import/jobs")).json();
+  $("job-list").innerHTML=d.jobs.map(j=>`<div class="hint"><b>${esc(j.title)}</b> · ${esc(j.state)} · ${esc(j.started)} · ${esc(j.summary||'')}</div>`).join("")||'<span class="hint">None yet.</span>';
+}
+// ── smart paste ──
+let SP=null;
+$("sp-text").addEventListener("input",async()=>{const t=$("sp-text").value; if(t.length<200){$("sp-est").textContent="";return;} const d=await post("/api/smartpaste/estimate",{text:t}); $("sp-est").textContent=`(up to ${d.requests} Gemini request(s), only for unclear pieces)`;});
+async function spAnalyze(){
+  const text=$("sp-text").value; if(text.trim().length<20){alert("Paste some text first.");return;}
+  $("sp-out").innerHTML='<div class="hint">Sorting ...</div>';
+  const d=await post("/api/smartpaste/analyze",{text,use_ai:$("sp-ai").checked,merge_stanzas:$("sp-merge").checked});
+  if(d.error){$("sp-out").innerHTML='<div class="bad">'+esc(d.error)+'</div>';return;}
+  SP={items:d.items,original:text};
+  const v=d.verify;
+  let h=`<div class="hint"><b>${d.items.length}</b> piece(s) found · Gemini requests used: <b>${d.ai_requests}</b> · ${v.ok?'<span class="ok">✔ checked: no character was lost or changed</span>':'<span class="bad">⚠ '+esc(v.problems.join('; '))+'</span>'}</div>
+   <div class="row"><button class="btn-g g2" onclick="spSave()">💾 Save the ticked pieces</button><label><input type="checkbox" checked onchange="document.querySelectorAll('.sp-ck').forEach(c=>c.checked=this.checked)"> all</label></div>`;
+  d.items.forEach((it,i)=>{
+    h+=`<div class="piece"><div class="pr"><input type="checkbox" class="sp-ck" data-i="${i}" checked>
+      <select onchange="spSet(${i},'category',this.value)">${CATS.map(c=>`<option ${c===it.category?'selected':''}>${esc(c)}</option>`).join("")}</select>
+      <input type="text" placeholder="author" value="${esc(it.author)}" onchange="spSet(${i},'author',this.value)">
+      <input type="text" placeholder="title" value="${esc(it.title)}" style="min-width:200px" onchange="spSet(${i},'title',this.value)">
+      <input type="text" id="sp-col-${i}" value="${esc(it.collection)}" title="Collection" onchange="spSet(${i},'collection',this.value)">
+      <span class="badge">${esc(it.why)} · ${Math.round(it.confidence*100)}%</span></div><pre>${esc(it.text.length>900?it.text.slice(0,900)+' …':it.text)}</pre></div>`;});
+  $("sp-out").innerHTML=h;
+}
+const POET=new Set(["Poetry","Kalaam","Qasida","Naat","Ghazal","Nazm"]);
+function spColl(it){ if(POET.has(it.category)) return it.category+" - "+(it.author||"Unknown Author");
+  return ({"Quran References":"Quran References","Hadith References":"Hadith References","Health Tips":"Health Tips","Dua":"Dua","Quotes":"Quotes","Articles":"Articles"})[it.category]||"Mixed Other";}
+function spSet(i,k,v){SP.items[i][k]=v; if(k==='category'||k==='author'){SP.items[i].collection=spColl(SP.items[i]); const e=$("sp-col-"+i); if(e)e.value=SP.items[i].collection;}}
+async function spSave(){
+  const ticked=[...document.querySelectorAll(".sp-ck:checked")].map(c=>SP.items[+c.dataset.i]);
+  if(!ticked.length){alert("Tick at least one piece.");return;}
+  const d=await post("/api/smartpaste/commit",{items:ticked,original:SP.original});
+  if(d.error){alert(d.error);return;}
+  $("sp-out").innerHTML=`<div class="ok"><b>${d.saved.length}</b> piece(s) saved permanently.</div>`+d.saved.map(s=>`<div class="hint">${esc(s.collection)} / ${esc(s.filename)}${s.note?' — '+esc(s.note):''}</div>`).join("")+(d.failed.length?`<div class="bad">Failed: ${esc(d.failed.join(', '))}</div>`:'');
+  $("sp-text").value=""; SP=null;
+}
+loadJobs();
+</script>
+{% endblock %}

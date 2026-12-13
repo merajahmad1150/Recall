@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block title %}Vault{% endblock %}
+{% block content %}
+<div class="topbar"><h2>🔐 Credential Vault</h2></div>
+<div class="content">
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+{% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
+{% if needs_password %}
+<div class="card" style="max-width:380px">
+  <p style="color:var(--muted);font-size:13px;margin-bottom:14px">Enter your vault password to continue.</p>
+  <form method="post">
+    <input type="hidden" name="action" value="list">
+    <div class="form-group"><label>Vault Password</label><input type="password" name="vault_password" autofocus></div>
+    <div style="display:flex;gap:8px">
+      <button type="submit" class="btn btn-primary">Unlock & List All</button>
+      <button type="submit" name="action" value="search" class="btn btn-muted">Search</button>
+    </div>
+  </form>
+</div>
+{% else %}
+<div style="display:flex;gap:8px;margin-bottom:16px">
+  <form method="post" style="display:flex;gap:8px;flex:1">
+    <input type="hidden" name="vault_password" value="{{ request.form.vault_password }}">
+    <input type="hidden" name="action" value="search">
+    <input type="text" name="query" placeholder="Search by name or note..." style="flex:1">
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+</div>
+{% if results %}{% for r in results %}
+<div class="card">
+  <div style="font-weight:600;margin-bottom:4px">{{ r.name }}</div>
+  {% if r.note %}<div style="color:var(--muted);font-size:12px;margin-bottom:8px">{{ r.note }}</div>{% endif %}
+  <div style="font-family:monospace;background:var(--bg);padding:10px;border-radius:6px;user-select:all;font-size:14px">{{ r.value }}</div>
+</div>
+{% endfor %}{% endif %}
+<div class="card" style="margin-top:16px">
+  <h3 style="margin-bottom:14px">Add New Credential</h3>
+  <form method="post">
+    <input type="hidden" name="vault_password" value="{{ request.form.vault_password }}">
+    <input type="hidden" name="action" value="add">
+    <div class="form-group"><label>Name</label><input type="text" name="cred_name" placeholder="Gmail, WiFi, Bank PIN..." autocomplete="off"></div>
+    <div class="form-group"><label>Value</label><input type="text" name="cred_value" autocomplete="off"></div>
+    <div class="form-group"><label>Note (optional)</label><input type="text" name="cred_note" autocomplete="off"></div>
+    <button type="submit" class="btn btn-primary">Save Encrypted</button>
+  </form>
+</div>
+{% endif %}
+</div>{% endblock %}

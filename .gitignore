@@ -1,0 +1,108 @@
+# ============================================================================
+#  Recall -- what must NEVER be committed (secrets, personal data, big files)
+# ============================================================================
+
+# --- secrets & local configuration ---
+.env
+.env.*
+!.env.example
+config.local.json
+credentials.json
+*.key
+*.pem
+*.pfx
+*.p12
+id_rsa*
+secrets/
+
+# --- everything Recall stores for the user (library, chats, keys, OCR, caches) ---
+/data/
+/logs/
+/models/
+/_old_layout_backup/
+/output/
+/outputs/
+/.uv-cache/
+/.uv-python/
+/.tools/
+/.cache/
+
+# legacy layout (older versions kept these in the project root)
+/collections/
+/ocr_store/
+/_ocr_work/
+/_text_cache/
+/_embed_cache/
+/_temp_media/
+/config.json
+/accounts.json
+/memory.json
+/recall_data.db
+/ocr_registry.json
+/gemini_pool_state.json
+/launch_choice.json
+/about_recall.txt
+
+# --- Python / environments ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- model weights and large binary / media files (they download on first run) ---
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.gguf
+*.bin
+*.h5
+*.npy
+*.npz
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.aac
+*.ogg
+*.zip
+*.7z
+*.rar
+*.pdf
+*.docx
+*.xlsx
+*.pptx
+
+# --- databases and indexes created at run time ---
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# --- personal / test material ---
+tools/personal_terms.txt
+tools/Public_Link.bat
+test_data/
+samples/
+personal/
+*.log
+*.tmp
+
+# --- editors / OS ---
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

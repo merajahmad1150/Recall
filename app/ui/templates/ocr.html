@@ -1,0 +1,359 @@
+{% extends "base.html" %}{% block title %}Gemini OCR{% endblock %}
+{% block content %}
+<style>
+.ocr-tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.ocr-tab{padding:9px 16px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--muted);cursor:pointer;font-size:13px}
+.ocr-tab.active{background:var(--grad-blue-purple);color:#fff;border-color:transparent}
+.ocr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.ocr-opt{font-size:13px;display:flex;gap:8px;align-items:flex-start;line-height:1.4}
+.ocr-opt small{display:block;color:var(--muted)}
+table.ocr-table{width:100%;border-collapse:collapse;font-size:13px}
+table.ocr-table th,table.ocr-table td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+table.ocr-table tr.dup{background:rgba(240,185,62,.08)}
+.tag{display:inline-block;padding:1px 8px;border-radius:12px;font-size:11px;background:var(--border);color:var(--text)}
+.tag.warn{background:#f0b93e33;color:#f0b93e}.tag.ok{background:#3fb95033;color:#3fb950}.tag.bad{background:#f7788433;color:#f77884}
+#ocr-log{background:#0b0f14;color:#c9d1d9;font-family:Consolas,monospace;font-size:12px;border-radius:8px;padding:10px;height:230px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.ocr-bar{background:var(--border);border-radius:20px;height:12px;overflow:hidden;margin:8px 0}
+.ocr-bar>div{height:100%;width:0;background:var(--grad-blue-purple);transition:width .3s}
+.res-row{font-size:12.5px;padding:3px 0;border-bottom:1px solid var(--border)}
+.res-row.done{color:var(--green)}.res-row.partial{color:#f0b93e}.res-row.failed{color:var(--red)}.res-row.skipped{color:var(--muted)}
+</style>
+
+<div class="topbar"><h2>✨ Gemini OCR</h2></div>
+<div class="content">
+
+{% if not gemini_ready %}
+<div class="card" style="border-color:#f0b93e">
+  ⚠️ No Gemini key with a model is set up yet. Open <a href="/settings">Settings</a>, go to
+  <strong>Gemini API keys</strong>, add a key, press <em>Load models</em>, pick one, save, then come back.
+  You can add several keys; when one reaches its limit Recall moves on to the next by itself.
+</div>
+{% endif %}
+
+<div class="card">
+  <p style="color:var(--muted);font-size:13px;line-height:1.7;margin:0">
+    Reads <strong style="color:var(--text)">PDFs, images and Word/text files</strong> with Gemini, including
+    <strong style="color:var(--text)">cursive handwriting</strong>. A PDF that already has <strong style="color:var(--text)">real, copyable text</strong>
+    is read directly and does <em>not</em> use Gemini; only scanned or handwritten pages do. Nothing big is sent in one piece: a PDF goes
+    <strong style="color:var(--text)">one page at a time</strong>, very tall images in strips, and failed or empty
+    answers are retried. If the PC restarts mid-way, running the same file again continues from the last finished page.
+    Files already read before are recognised even if renamed.
+  </p>
+</div>
+
+<div class="card" id="saved-card" style="display:none;border-color:#58a6ff88">
+  <h3 style="margin-bottom:8px">⏯ Unfinished jobs — continue where you stopped</h3>
+  <div id="saved-list"></div>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:10px">Reading options</h3>
+  <div class="ocr-grid">
+    <div class="form-group" style="margin:0"><label>What kind of writing?</label>
+      <select id="o-mode">
+        <option value="handwritten">Handwritten / cursive (Urdu) — most careful</option>
+        <option value="printed">Printed / typed</option>
+        <option value="auto">Mixed / not sure</option>
+      </select></div>
+    <div class="form-group" style="margin:0"><label>Page picture quality</label>
+      <select id="o-dpi"><option value="0">Automatic (handwriting 250, else 200)</option><option value="200">200 DPI</option><option value="250">250 DPI</option><option value="300">300 DPI (slowest)</option></select></div>
+    <div class="form-group" style="margin:0"><label>Pause between requests (seconds)</label>
+      <input type="number" id="o-gap" value="1.0" min="0.5" step="0.5"></div>
+  </div>
+  <div class="ocr-grid" style="margin-top:12px">
+    <label class="ocr-opt"><input type="checkbox" id="o-verify" checked><span>Double-check every page<small>Reads each page twice; if the readings differ, a third look settles it. Slower, more accurate.</small></span></label>
+    <label class="ocr-opt"><input type="checkbox" id="o-punct" checked><span>Add missing punctuation<small>Commas, full stops, question/exclamation marks, quotes. Words are never changed (checked automatically).</small></span></label>
+    <label class="ocr-opt"><input type="checkbox" id="o-native" checked><span>Smart: skip Gemini for pages that already have real text<small>Recommended. Text PDFs are read directly (fast, no quota). Full-page scans and handwriting still go to Gemini.</small></span></label>
+    <label class="ocr-opt"><input type="checkbox" id="o-quote"><span>Quote-image record<small>For single images of a quote: adds Original / Roman / English / Author lines.</small></span></label>
+  </div>
+</div>
+
+<div class="ocr-tabs">
+  <div class="ocr-tab active" id="tab-new" onclick="showTab('new')">📤 New files</div>
+  <div class="ocr-tab" id="tab-re" onclick="showTab('re')">🔁 Reprocess files already in Recall</div>
+</div>
+
+<!-- ───── Tab: new files ───── -->
+<div id="pane-new">
+  <div class="card">
+    <div class="form-group"><label>Choose files (PDF, JPG/PNG/WEBP, DOCX, TXT, MD) — you can pick many at once</label>
+      <input type="file" id="n-files" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.docx,.txt,.md"
+             style="padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:7px;width:100%;color:var(--text)"></div>
+    <div class="ocr-grid">
+      <div class="form-group" style="margin:0"><label>Save PDFs / documents into collection</label>
+        <select id="n-col">
+          {% for c in collections %}<option value="{{ c }}">{{ c|capitalize }}</option>{% endfor %}
+          <option value="__new__">➕ New collection…</option>
+        </select></div>
+      <div class="form-group" style="margin:0;display:none" id="n-newcol-box"><label>New collection name</label>
+        <input type="text" id="n-newcol" placeholder="e.g. handwritten_notes"></div>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin:10px 0">Images go to the Images gallery (searchable by their text).</p>
+    <button class="btn btn-primary" id="n-check" onclick="stageFiles()">🔎 Check files</button>
+    <span id="n-status" style="margin-left:10px;font-size:12px;color:var(--muted)"></span>
+  </div>
+
+  <div class="card" id="n-review" style="display:none">
+    <h3 style="margin-bottom:8px">Review</h3>
+    <div id="n-note" style="font-size:13px;margin-bottom:8px"></div>
+    <div style="overflow-x:auto"><table class="ocr-table" id="n-table"></table></div>
+    <div id="n-dupbox" style="display:none;margin-top:12px;padding:10px;border:1px solid #f0b93e55;border-radius:8px">
+      <strong>Some files were already read by Gemini.</strong>
+      <div style="margin:8px 0">
+        <button class="btn btn-muted" onclick="setAllDup('skip')">Skip all duplicates</button>
+        <button class="btn btn-muted" onclick="setAllDup('redo')">Re-OCR all duplicates</button>
+      </div>
+      <label class="ocr-opt"><input type="checkbox" id="n-remember"><span>Remember my choice (don't ask again)<small>Only works when every duplicate has the same choice. Change it later in Settings.</small></span></label>
+    </div>
+    <div style="margin-top:14px">
+      <button class="btn btn-primary" id="n-start" onclick="startNew()">▶ Start reading</button>
+      <a href="/ocr" class="btn btn-muted" style="margin-left:8px">Start over</a>
+    </div>
+  </div>
+</div>
+
+<!-- ───── Tab: reprocess ───── -->
+<div id="pane-re" style="display:none">
+  <div class="card">
+    <p style="color:var(--muted);font-size:13px;margin:0 0 10px">
+      Re-reads files already stored in Recall with the options above. The old text is kept as a backup
+      (<code>.prev</code>) and PDFs are never changed — only the text Recall searches.
+    </p>
+    <div class="ocr-grid">
+      <div class="form-group" style="margin:0"><label>Collection</label><select id="r-col" onchange="renderCands()"><option value="">All</option></select></div>
+      <div class="form-group" style="margin:0"><label>Name contains</label><input type="text" id="r-q" oninput="renderCands()" placeholder="type to filter"></div>
+    </div>
+    <div class="ocr-grid" style="margin-top:10px">
+      <div class="form-group" style="margin:0"><label>Show</label>
+        <select id="r-type" onchange="renderCands(true)"><option value="">PDFs and images</option><option value="pdf">PDFs only</option><option value="image">Images only</option></select></div>
+    </div>
+    <label class="ocr-opt" style="margin-top:10px"><input type="checkbox" id="r-notdone" onchange="renderCands(true)"><span>Only items not yet read by Gemini — select them automatically<small>PDFs that already have real text are left out (they need no OCR). Images and scans not yet read by Gemini are ticked for you.</small></span></label>
+    <label class="ocr-opt" style="margin-top:8px"><input type="checkbox" id="r-partial" checked onchange="renderCands(true)"><span>Also include partly read ones (stopped earlier)<small>They continue from the page where they stopped.</small></span></label>
+    <label class="ocr-opt" style="margin-top:8px"><input type="checkbox" id="r-over"><span>Start over (ignore saved progress)<small>Leave off to continue stopped PDFs from their last page.</small></span></label>
+    <div style="margin-top:10px">
+      <button class="btn btn-muted" onclick="loadCands()">↻ Refresh list</button>
+      <button class="btn btn-muted" onclick="selVisible(true)">Select all shown</button>
+      <button class="btn btn-muted" onclick="selVisible(false)">Clear</button>
+      <button class="btn btn-primary" onclick="startReprocess()">▶ Reprocess selected (<span id="r-count">0</span>)</button>
+    </div>
+    <div style="overflow-x:auto;margin-top:10px;max-height:380px;overflow-y:auto"><table class="ocr-table" id="r-table"></table></div>
+  </div>
+</div>
+
+<!-- ───── Live job panel ───── -->
+<div class="card" id="job-card" style="display:none">
+  <h3 style="margin-bottom:6px">Progress</h3>
+  <div id="job-head" style="font-size:13px"></div>
+  <div class="ocr-bar"><div id="job-bar"></div></div>
+  <div id="job-page" style="font-size:12px;color:var(--muted);margin-bottom:8px"></div>
+  <div id="job-banner" style="display:none;margin:8px 0;padding:10px;border:1px solid #f0b93e88;border-radius:8px;font-size:13px"></div>
+  <button class="btn btn-muted" id="job-stop" onclick="stopJob()">⏹ Stop</button>
+  <button class="btn btn-primary" id="job-continue" style="display:none" onclick="continueJob(jobId)">▶ Continue</button>
+  <div id="ocr-log" style="margin-top:10px"></div>
+  <div id="job-results" style="margin-top:10px"></div>
+</div>
+
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+let staged = null, cands = [], jobId = null, logNext = 0, pollTimer = null;
+const ICON = {done: "✓", partial: "◐", failed: "✗", skipped: "⏭"};   // (kept outside template literals: Jinja would read double braces)
+
+// ---- options (remembered in this browser) ----
+function getOptions() {
+  return {mode: $("o-mode").value, dpi: parseInt($("o-dpi").value, 10) || 0, min_interval: parseFloat($("o-gap").value) || 1,
+          verify: $("o-verify").checked, punctuation: $("o-punct").checked,
+          use_native_text: $("o-native").checked, polish_quotes: $("o-quote").checked};
+}
+function saveOptions() { try { localStorage.setItem("recallOcrOpts2", JSON.stringify(getOptions())); } catch (e) {} }
+(function loadOptions() {
+  try {
+    const o = JSON.parse(localStorage.getItem("recallOcrOpts2") || "null"); if (!o) return;
+    $("o-mode").value = o.mode; $("o-dpi").value = String(o.dpi || 0); $("o-gap").value = o.min_interval || 1;
+    $("o-verify").checked = !!o.verify; $("o-punct").checked = !!o.punctuation;
+    $("o-native").checked = !!o.use_native_text; $("o-quote").checked = !!o.polish_quotes;
+  } catch (e) {}
+})();
+["o-mode","o-dpi","o-gap","o-verify","o-punct","o-native","o-quote"].forEach(i => $(i).addEventListener("change", saveOptions));
+
+function showTab(t) {
+  $("pane-new").style.display = t === "new" ? "block" : "none";
+  $("pane-re").style.display = t === "re" ? "block" : "none";
+  $("tab-new").classList.toggle("active", t === "new"); $("tab-re").classList.toggle("active", t === "re");
+  if (t === "re" && !cands.length) loadCands();
+}
+if (location.hash === "#reprocess") showTab("re");
+$("n-col").addEventListener("change", () => { $("n-newcol-box").style.display = $("n-col").value === "__new__" ? "block" : "none"; });
+
+// ---- new files ----
+async function stageFiles() {
+  const files = $("n-files").files;
+  if (!files.length) { $("n-status").textContent = "Choose at least one file."; return; }
+  $("n-check").disabled = true; $("n-status").textContent = "Uploading and checking…";
+  const fd = new FormData(); for (const f of files) fd.append("files", f, f.name);
+  try {
+    const r = await fetch("/api/ocr_stage", {method: "POST", body: fd}); const d = await r.json();
+    if (!d.success) { $("n-status").textContent = "⚠️ " + d.error; return; }
+    staged = d; renderStaged();
+    $("n-status").textContent = "";
+  } catch (e) { $("n-status").textContent = "⚠️ Upload failed: " + e; }
+  finally { $("n-check").disabled = false; }
+}
+
+function renderStaged() {
+  const dups = staged.files.filter(f => f.duplicate);
+  let rows = "<tr><th>File</th><th>Type</th><th>Size</th><th>Status</th><th>If already read</th></tr>";
+  for (const f of staged.files) {
+    const size = (f.size / 1048576).toFixed(1) + " MB" + (f.pages ? ` · ${f.pages} pages` : "") +
+      (f.text_state === "text" ? ` · <span class="tag ok">real text — no Gemini needed</span>` : (f.text_state === "scan" ? ` · <span class="tag warn">scan/handwriting</span>` : ""));
+    const status = f.duplicate ? `<span class="tag warn">already read ${esc(f.duplicate.when)}</span><br><small>saved as ${esc(f.duplicate.saved_as)}</small>` : `<span class="tag ok">new</span>`;
+    const choice = f.duplicate ? `<label><input type="radio" name="dup_${f.id}" value="skip" checked> Skip</label> &nbsp; <label><input type="radio" name="dup_${f.id}" value="redo"> Re-OCR</label>` : "—";
+    rows += `<tr class="${f.duplicate ? "dup" : ""}"><td>${esc(f.name)}</td><td>${f.kind}</td><td>${size}</td><td>${status}</td><td>${choice}</td></tr>`;
+  }
+  $("n-table").innerHTML = rows;
+  let note = "";
+  if (staged.rejected && staged.rejected.length) note += `Not supported and left out: ${staged.rejected.map(esc).join(", ")}. `;
+  if (dups.length && staged.choice !== "ask") {
+    note += `<span class="tag warn">Using your saved choice: ${staged.choice === "skip" ? "skip duplicates" : "re-OCR duplicates"}</span> (change it in Settings).`;
+    for (const f of dups) { const r = document.querySelector(`input[name="dup_${f.id}"][value="${staged.choice}"]`); if (r) r.checked = true; }
+  }
+  $("n-note").innerHTML = note;
+  $("n-dupbox").style.display = (dups.length && staged.choice === "ask") ? "block" : "none";
+  $("n-review").style.display = "block";
+}
+function setAllDup(v) { document.querySelectorAll('#n-table input[type=radio]').forEach(r => { if (r.value === v) r.checked = true; }); }
+
+async function startNew() {
+  if (!staged) return;
+  const decisions = {}; const used = new Set();
+  for (const f of staged.files) if (f.duplicate) {
+    const r = document.querySelector(`input[name="dup_${f.id}"]:checked`); decisions[f.id] = r ? r.value : "skip"; used.add(decisions[f.id]);
+  }
+  let remember = null;
+  if ($("n-remember").checked && $("n-dupbox").style.display !== "none") {
+    if (used.size !== 1) { alert("To remember a choice, every duplicate must have the same choice (all Skip or all Re-OCR)."); return; }
+    remember = [...used][0];
+  }
+  let col = $("n-col").value;
+  if (col === "__new__") col = $("n-newcol").value.trim();
+  $("n-start").disabled = true;
+  try {
+    const r = await fetch("/api/ocr_run", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({token: staged.token, collection: col, decisions, remember, options: getOptions()})});
+    const d = await r.json();
+    if (!d.success) { alert(d.error); if (d.busy) followJob(d.job_id); $("n-start").disabled = false; return; }
+    followJob(d.job_id);
+  } catch (e) { alert("Could not start: " + e); $("n-start").disabled = false; }
+}
+
+// ---- reprocess ----
+async function loadCands() {
+  $("r-table").innerHTML = "<tr><td>Loading…</td></tr>";
+  const r = await fetch("/api/ocr_candidates"); const d = await r.json(); cands = d.items || [];
+  const cols = [...new Set(cands.map(c => c.collection))].sort();
+  $("r-col").innerHTML = '<option value="">All</option>' + cols.map(c => `<option>${esc(c)}</option>`).join("");
+  renderCands();
+}
+function visibleCands() {
+  const col = $("r-col").value, q = $("r-q").value.toLowerCase(), type = $("r-type").value;
+  const nd = $("r-notdone").checked, partial = $("r-partial").checked;
+  return cands.filter(c => (!col || c.collection === col) && (!q || c.name.toLowerCase().includes(q)) &&
+    (!type || c.kind === type) &&
+    (!nd || c.state === "none" || (partial && c.state === "partial")));
+}
+const STATE_TAG = {done: '<span class="tag ok">read by Gemini</span>', none: '<span class="tag warn">not read yet</span>',
+                   text: '<span class="tag">real text — no OCR needed</span>'};
+function renderCands(autoSelect) {
+  const v = visibleCands();
+  let rows = "<tr><th></th><th>Name</th><th>Where</th><th>Size</th><th>Gemini OCR</th></tr>";
+  for (const c of v) {
+    const st = c.state === "partial" ? `<span class="tag warn">partly read ${esc(c.progress)}</span>` : (STATE_TAG[c.state] || "");
+    rows += `<tr><td><input type="checkbox" class="r-chk" value="${esc(c.id)}" onchange="updCount()"></td><td>${esc(c.name)}</td><td>${esc(c.collection)}</td><td>${c.size_mb != null ? c.size_mb + " MB" : ""}</td><td>${st}</td></tr>`;
+  }
+  $("r-table").innerHTML = rows;
+  // Ticking "only not yet read" ticks everything that is shown, so one press of Reprocess is enough.
+  if (autoSelect && $("r-notdone").checked) document.querySelectorAll(".r-chk").forEach(c => c.checked = true);
+  updCount();
+}
+function selVisible(on) { document.querySelectorAll(".r-chk").forEach(c => c.checked = on); updCount(); }
+function updCount() { $("r-count").textContent = document.querySelectorAll(".r-chk:checked").length; }
+async function startReprocess() {
+  const ids = [...document.querySelectorAll(".r-chk:checked")].map(c => c.value);
+  if (!ids.length) { alert("Tick at least one file."); return; }
+  if (!confirm(`Re-read ${ids.length} file(s) with Gemini? This uses your Gemini quota and can take a long time. The old text is kept as a backup.`)) return;
+  const r = await fetch("/api/ocr_reprocess", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({items: ids, options: getOptions(), start_over: $("r-over").checked})});
+  const d = await r.json();
+  if (!d.success) { alert(d.error); if (d.busy) followJob(d.job_id); return; }
+  followJob(d.job_id);
+}
+
+// ---- unfinished jobs ----
+async function loadSaved() {
+  try {
+    const r = await fetch("/api/ocr_saved_jobs"); const d = await r.json();
+    const box = $("saved-list"); const jobs = d.jobs || [];
+    $("saved-card").style.display = jobs.length ? "block" : "none";
+    const why = {stopped: "stopped by you", paused: "paused", interrupted: "Recall was closed or crashed"};
+    box.innerHTML = jobs.map(j => `<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;font-size:13px">
+      <strong>${j.kind === "new" ? "New files" : "Reprocess"}</strong> from ${esc(j.when)} — ${j.done}/${j.total} files finished, <strong>${j.remaining} left</strong>
+      <span class="tag warn">${esc(why[j.state] || j.state)}</span>
+      ${j.reason ? `<div style="color:var(--muted);margin-top:4px">${esc(j.reason)}</div>` : ""}
+      ${j.next_name ? `<div style="color:var(--muted);margin-top:4px">Next: ${esc(j.next_name)} (continues from its last finished page)</div>` : ""}
+      <div style="margin-top:8px"><button class="btn btn-primary" onclick="continueJob('${j.id}')">▶ Continue</button>
+      <button class="btn btn-muted" onclick="discardJob('${j.id}')">🗑 Discard</button></div></div>`).join("");
+  } catch (e) {}
+}
+async function continueJob(id) {
+  if (!id) return;
+  const r = await fetch(`/api/ocr_continue/${id}`, {method: "POST"}); const d = await r.json();
+  if (!d.success) { alert(d.error); if (d.busy) followJob(d.job_id); return; }
+  $("job-continue").style.display = "none"; followJob(d.job_id);
+}
+async function discardJob(id) {
+  if (!confirm("Discard this unfinished job? The files it still has to read are removed from the waiting list (pages already read are kept).")) return;
+  await fetch(`/api/ocr_discard/${id}`, {method: "POST"}); loadSaved();
+}
+loadSaved();
+
+// ---- live job ----
+function followJob(id) {
+  jobId = id; logNext = 0; $("ocr-log").textContent = ""; $("job-results").innerHTML = "";
+  $("job-card").style.display = "block"; $("job-stop").disabled = false; $("job-stop").style.display = "inline-block";
+  $("job-continue").style.display = "none"; $("job-banner").style.display = "none";
+  $("job-card").scrollIntoView({behavior: "smooth"});
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(poll, 1500); poll();
+}
+async function poll() {
+  let s;
+  try { const r = await fetch(`/api/ocr_status/${jobId}?since=${logNext}`); s = await r.json(); } catch (e) { return; }
+  if (s.error) { clearInterval(pollTimer); return; }
+  const box = $("ocr-log"), stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  if (s.log.length) { box.textContent += s.log.join("\n") + "\n"; logNext = s.next; if (stick) box.scrollTop = box.scrollHeight; }
+  const pct = s.files_total ? Math.round((s.files_done / s.files_total) * 100) : 0;
+  $("job-bar").style.width = (s.finished ? (s.remaining ? pct : 100) : pct) + "%";
+  const mm = Math.floor(s.elapsed / 60), ss = s.elapsed % 60;
+  const icon = {done: "✅", stopped: "⏹", paused: "⏸", interrupted: "⚠️"}[s.state] || "";
+  $("job-head").innerHTML = s.finished ? `${icon} ${esc(s.summary)}` : `File ${Math.min(s.files_done + 1, s.files_total)}/${s.files_total}: <strong>${esc(s.current)}</strong> — ${esc(s.stage)} — ${mm}m ${ss}s`;
+  $("job-page").textContent = (!s.finished && s.page) ? `Current page ${s.page[0]} of ${s.page[1]}` : (s.indexing ? "Making the new text searchable in the background — you can keep working." : "");
+  $("job-results").innerHTML = s.results.map(r => `<div class="res-row ${r.status}">${ICON[r.status] || ""} ${esc(r.name)} — ${esc(r.message)}</div>`).join("");
+  const ban = $("job-banner");
+  if (s.finished && s.state === "paused") {
+    ban.style.display = "block";
+    ban.innerHTML = `⏸ <strong>Paused.</strong> ${esc(s.pause_reason)}<br>Everything read so far is saved. Add another Gemini key in <a href="/settings">Settings</a> or wait${s.retry_at ? " until about " + esc(s.retry_at) : ""}, then press <strong>Continue</strong>.`;
+  } else if (s.finished && s.can_continue) {
+    ban.style.display = "block";
+    ban.innerHTML = `${s.state === "stopped" ? "⏹ Stopped." : "ℹ️ Finished with items left."} ${s.remaining} item(s) are not finished. <strong>Continue</strong> resumes at the first unfinished file and its last unread page.`;
+  } else { ban.style.display = "none"; }
+  if (s.finished) {
+    clearInterval(pollTimer); $("job-stop").style.display = "none";
+    $("job-continue").style.display = s.can_continue ? "inline-block" : "none";
+    if ($("n-start")) $("n-start").disabled = false;
+    loadSaved();
+  }
+}
+async function stopJob() { if (!jobId) return; $("job-stop").disabled = true; await fetch(`/api/ocr_cancel/${jobId}`, {method: "POST"}); }
+</script>
+{% endblock %}

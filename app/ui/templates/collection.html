@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}{{ name|capitalize }}{% endblock %}
+{% block content %}
+<div class="topbar"><h2>{{ name|capitalize }}</h2><span style="color:var(--muted);font-size:13px">{{ docs|length }} file(s)</span></div>
+<div class="content">
+{% if docs %}
+<div class="card">
+<ul class="doc-list">{% for doc in docs %}<li>
+  <a href="/doc/{{ name }}/{{ doc }}">{{ doc|replace('_',' ')|replace('-',' ')|replace('.txt','')|replace('.md','') }}</a>
+  <span style="color:var(--muted);font-size:11px;margin-left:8px">.{{ doc.split('.')[-1] }}</span>
+</li>{% endfor %}</ul>
+</div>
+{% else %}
+<div class="card" style="text-align:center;padding:40px;color:var(--muted)">Empty. <a href="/add_doc">Add a document</a> or <a href="/upload">upload a file</a>.</div>
+{% endif %}
+<div style="margin-top:12px;display:flex;gap:8px">
+  <a href="/add_doc" class="btn btn-muted">+ Add text</a>
+  <a href="/upload" class="btn btn-muted">+ Upload PDF</a>
+</div>
+</div>{% endblock %}

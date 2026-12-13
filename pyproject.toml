@@ -1,0 +1,34 @@
+[project]
+name = "recall-kb"
+version = "1.14.0"
+description = "Recall: a personal knowledge base and AI chat for Urdu / Arabic / Hindi / English books, notes, websites and media. Runs on a low-spec CPU-only PC."
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+license = { text = "MIT" }
+dependencies = [
+    "flask>=3.0,<4",
+    "waitress>=3.0,<4",
+    "requests>=2.31",
+    "beautifulsoup4>=4.12",
+    "rapidfuzz>=3.0",
+    "numpy>=1.26",
+    "cryptography>=42",
+    "pdfplumber>=0.11",
+    "PyMuPDF>=1.24",
+    "Pillow>=10",
+    "gdown>=5.1",
+    "psutil>=5.9",
+    "qrcode>=7.4",
+    "ddgs>=1.0",
+]
+
+[project.optional-dependencies]
+# meaning / cross-language search (downloads a ~470 MB model on first use)
+semantic = ["sentence-transformers>=3.0,<6", "torch>=2.2,<3"]
+# audio / video transcription on this PC (Whisper)
+whisper = ["faster-whisper>=1.0,<2", "yt-dlp>=2024.1"]
+# fallback OCR (needs the Tesseract and Poppler programs installed separately)
+ocr = ["pytesseract>=0.3.10", "pdf2image>=1.17"]
+
+[tool.uv]
+# CPU-only machine: the default PyPI wheels of torch on Windows are CPU builds, nothing special is needed.

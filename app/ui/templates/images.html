@@ -1,0 +1,242 @@
+{% extends "base.html" %}{% block title %}Images{% endblock %}
+{% block head %}
+<style>
+.img-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:16px}
+.img-card{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.img-card img{width:100%;height:120px;object-fit:cover;display:block}
+.img-card .info{padding:8px 10px}
+.img-card .people{font-size:11px;color:var(--accent);margin-bottom:4px}
+.img-card .note{font-size:11px;color:var(--muted)}
+.img-card .del{font-size:11px;color:var(--red);cursor:pointer;margin-top:4px}
+.people-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.people-chip{background:var(--bg);border:1px solid var(--border);padding:3px 10px;border-radius:20px;font-size:11px;color:var(--muted)}
+.ocr-badge{display:inline-block;background:#3fb950;color:#0d1117;font-size:9px;font-weight:700;padding:1px 6px;border-radius:8px;margin-top:4px}
+.bulk-progress-bar{background:var(--border);border-radius:20px;height:10px;overflow:hidden;margin:10px 0}
+.bulk-progress-fill{background:var(--grad-blue-purple);height:100%;transition:width .2s ease}
+.bulk-results-list{max-height:220px;overflow-y:auto;font-size:12px;margin-top:10px;border-top:1px solid var(--border);padding-top:8px}
+.bulk-results-list .row{display:flex;justify-content:space-between;padding:3px 0;color:var(--muted)}
+.bulk-results-list .row.ok{color:var(--green)}
+.bulk-results-list .row.fail{color:var(--red)}
+.pagination{display:flex;justify-content:center;align-items:center;gap:14px;margin:20px 0}
+.pagination a, .pagination span{padding:8px 16px;border-radius:8px;font-size:13px}
+.pagination a{background:var(--card);border:1px solid var(--border);color:var(--text);text-decoration:none}
+.pagination a:hover{border-color:var(--accent)}
+.pagination .disabled{color:var(--muted);opacity:.4;pointer-events:none}
+</style>
+{% endblock %}
+{% block content %}
+<div class="topbar"><h2>🖼️ Images</h2></div>
+<div class="content">
+<p style="color:var(--muted);font-size:13px;margin-bottom:16px">
+  Upload photos and tag who's in them. In chat, say <strong>"send me images of [name]"</strong> and
+  Recall finds and sends the matching photos — or a downloadable zip if there are more than 10.
+</p>
+
+<div class="card">
+  <h3 style="margin-bottom:14px">Add a Photo</h3>
+  <form id="upload-form">
+    <div class="form-group"><label>Photo</label>
+      <input type="file" name="file" id="image-file" accept="image/*" style="padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:7px;width:100%;color:var(--text)">
+    </div>
+    <div class="form-group"><label>Person / People (comma-separated)</label>
+      <input type="text" id="image-people" placeholder="e.g. Person One, Person Two">
+    </div>
+    <div class="form-group"><label>Note (optional)</label>
+      <input type="text" id="image-note" placeholder="e.g. event 2024">
+    </div>
+    <button type="button" class="btn btn-primary" onclick="uploadImage()">Upload & Tag</button>
+  </form>
+  <div id="upload-status" style="margin-top:10px;font-size:13px"></div>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:6px">📁 Bulk Upload with OCR (whole folders)</h3>
+  <p style="color:var(--muted);font-size:13px;line-height:1.7;margin-bottom:14px">
+    Pick an entire folder (subfolders included) of photographed quotes/Hadith/Quran references.
+    Each image is read with the same accuracy-first OCR used elsewhere in Recall (Gemini vision,
+    with Tesseract as an automatic fallback) so the text becomes searchable in chat -- not just a
+    picture sitting in a gallery. This can take a while for hundreds of images on purpose:
+    accuracy over speed. No tagging needed for bulk uploads -- add people/notes individually
+    afterward if you want to.
+  </p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+    <div>
+      <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:5px;text-transform:uppercase">Whole folder</label>
+      <input type="file" id="bulk-folder-input" webkitdirectory directory multiple style="display:none" onchange="startBulkUpload(this.files)">
+      <button type="button" class="btn btn-primary" onclick="document.getElementById('bulk-folder-input').click()">📁 Choose Folder</button>
+    </div>
+    <div>
+      <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:5px;text-transform:uppercase">Or pick files</label>
+      <input type="file" id="bulk-files-input" multiple accept="image/*" style="display:none" onchange="startBulkUpload(this.files)">
+      <button type="button" class="btn btn-muted" onclick="document.getElementById('bulk-files-input').click()">🖼️ Choose Files</button>
+    </div>
+  </div>
+  <div id="bulk-progress-wrap" style="display:none">
+    <p id="bulk-progress-text" style="font-size:13px;color:var(--text)"></p>
+    <div class="bulk-progress-bar"><div class="bulk-progress-fill" id="bulk-progress-fill" style="width:0%"></div></div>
+    <div class="bulk-results-list" id="bulk-results-list"></div>
+  </div>
+</div>
+
+{% if people %}
+<div class="card">
+  <h3 style="margin-bottom:8px">Tagged People</h3>
+  <div class="people-chips">
+    {% for p in people %}<span class="people-chip">{{ p }}</span>{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<h3 style="margin:20px 0 8px;font-size:14px;color:var(--muted);text-transform:uppercase">All Photos ({{ total_images }})</h3>
+<div class="img-grid">
+  {% for img in images %}
+  <div class="img-card">
+    <img src="/image/{{ img.filename }}" alt="" loading="lazy">
+    <div class="info">
+      <div class="people">{{ img.people | join(', ') }}</div>
+      {% if img.note %}<div class="note">{{ img.note }}</div>{% endif %}
+      {% if img.has_ocr_text %}<div class="ocr-badge">📝 TEXT FOUND</div>{% endif %}
+      <div class="del" onclick="deleteImage('{{ img.filename }}')">🗑 Delete</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% if total_pages > 1 %}
+<div class="pagination">
+  {% if page > 1 %}<a href="/images?page={{ page - 1 }}">← Previous</a>{% else %}<span class="disabled">← Previous</span>{% endif %}
+  <span style="color:var(--muted);font-size:13px">Page {{ page }} of {{ total_pages }}</span>
+  {% if page < total_pages %}<a href="/images?page={{ page + 1 }}">Next →</a>{% else %}<span class="disabled">Next →</span>{% endif %}
+</div>
+{% endif %}
+{% if not images %}
+<p style="color:var(--muted);text-align:center;padding:30px">No images yet. Upload one above.</p>
+{% endif %}
+</div>
+<script>
+async function uploadImage() {
+  const fileInput = document.getElementById("image-file");
+  const people = document.getElementById("image-people").value.trim();
+  const note = document.getElementById("image-note").value.trim();
+  const statusEl = document.getElementById("upload-status");
+
+  if (!fileInput.files[0]) { statusEl.textContent = "Choose a photo first."; return; }
+  if (!people) { statusEl.textContent = "Tag at least one person's name."; return; }
+
+  const formData = new FormData();
+  formData.append("file", fileInput.files[0]);
+  formData.append("people", people);
+  formData.append("note", note);
+
+  statusEl.textContent = "Uploading...";
+  try {
+    const resp = await fetch("/api/upload_image", {method: "POST", body: formData});
+    const data = await resp.json();
+    if (data.success) {
+      statusEl.textContent = "✓ Uploaded and tagged.";
+      setTimeout(() => location.reload(), 800);
+    } else {
+      statusEl.textContent = "⚠️ " + data.error;
+    }
+  } catch (e) {
+    statusEl.textContent = "⚠️ Upload failed.";
+  }
+}
+
+async function deleteImage(filename) {
+  if (!confirm("Delete this image?")) return;
+  const resp = await fetch("/api/delete_image", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({filename}),
+  });
+  const data = await resp.json();
+  if (data.success) location.reload();
+  else alert("Delete failed.");
+}
+
+async function startBulkUpload(fileList) {
+  const files = Array.from(fileList).filter(f => /\.(jpe?g|png|gif|webp|bmp)$/i.test(f.name));
+  if (files.length === 0) {
+    alert("No image files found in that selection.");
+    return;
+  }
+
+  const wrap = document.getElementById("bulk-progress-wrap");
+  const text = document.getElementById("bulk-progress-text");
+  const fill = document.getElementById("bulk-progress-fill");
+  const resultsList = document.getElementById("bulk-results-list");
+  wrap.style.display = "block";
+  resultsList.innerHTML = "";
+  text.textContent = `Uploading ${files.length} image(s)...`;
+  fill.style.width = "0%";
+
+  const formData = new FormData();
+  for (const f of files) {
+    // webkitRelativePath preserves the folder structure (e.g. "New items/photo1.jpg")
+    // when a whole folder was chosen; falls back to the plain filename otherwise.
+    const relPath = f.webkitRelativePath || f.name;
+    formData.append("files", f, relPath);
+  }
+
+  let jobId;
+  try {
+    const resp = await fetch("/api/bulk_image_upload", {method: "POST", body: formData});
+    let data = await resp.json();
+    if (!data.success) { text.textContent = "⚠️ " + data.error; return; }
+    if (data.needs_decision) {
+      // Some of these images were already read by Gemini before: ask what to do.
+      const names = data.duplicates.slice(0, 8).map(d => `${d.filename} (read on ${d.when})`).join("\n");
+      const more = data.duplicates.length > 8 ? `\n...and ${data.duplicates.length - 8} more` : "";
+      const reread = confirm(`${data.duplicates.length} of ${data.total} image(s) were already read by Gemini OCR:\n\n${names}${more}\n\n` +
+                             `OK = read them AGAIN (re-OCR)\nCancel = SKIP them`);
+      const remember = confirm(reread
+        ? "Remember this choice (always re-OCR duplicates, don't ask again)?\n\nYou can change it later in Settings."
+        : "Remember this choice (always skip duplicates, don't ask again)?\n\nYou can change it later in Settings.");
+      const r2 = await fetch("/api/bulk_image_resolve", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({token: data.token, choice: reread ? "redo" : "skip", remember: remember})});
+      data = await r2.json();
+      if (!data.success) { text.textContent = "⚠️ " + data.error; return; }
+    }
+    jobId = data.job_id;
+  } catch (e) {
+    text.textContent = "⚠️ Upload failed -- is the server running?";
+    return;
+  }
+
+  // Poll for progress. Each image needs its own OCR call, so this can
+  // legitimately take a while for hundreds of images -- on purpose,
+  // per accuracy-first over speed.
+  const seenResults = new Set();
+  const poll = setInterval(async () => {
+    let status;
+    try {
+      const resp = await fetch(`/api/bulk_image_status/${jobId}`);
+      status = await resp.json();
+    } catch (e) { return; }
+
+    const pct = status.total ? Math.round((status.done / status.total) * 100) : 0;
+    fill.style.width = pct + "%";
+    text.textContent = status.finished
+      ? `Done -- processed ${status.done}/${status.total} image(s).`
+      : `Processing ${status.done}/${status.total}: ${status.current || "..."}`;
+
+    for (const r of status.results) {
+      if (seenResults.has(r.filename)) continue;
+      seenResults.add(r.filename);
+      const row = document.createElement("div");
+      row.className = "row " + (r.success ? "ok" : "fail");
+      const label = r.success
+        ? (r.skipped ? `⏭ ${r.filename} -- skipped, already read by Gemini`
+           : `✓ ${r.filename} -- ${r.extracted_chars > 0 ? `${r.extracted_chars} chars via ${r.ocr_method}` : "no readable text found"}`)
+        : `✗ ${r.filename} -- ${r.error || "failed"}`;
+      row.textContent = label;
+      resultsList.prepend(row);
+    }
+
+    if (status.finished) {
+      clearInterval(poll);
+      setTimeout(() => location.reload(), 1500);
+    }
+  }, 1200);
+}
+</script>
+{% endblock %}

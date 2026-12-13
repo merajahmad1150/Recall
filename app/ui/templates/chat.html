@@ -1,0 +1,878 @@
+{% extends "base.html" %}
+{% block title %}Chat — Recall{% endblock %}
+
+{% block head %}
+<style>
+.chat-layout{display:flex;height:100%;overflow:hidden;position:relative}
+.chat-sidebar{width:230px;background:#0d1117;border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;transition:margin-left .2s ease}
+.chat-sidebar-header{padding:14px;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center}
+.new-chat-btn{flex:1;background:var(--accent);color:#000;border:none;padding:10px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700}
+.new-chat-btn:hover{opacity:.85}
+.hide-history-btn{background:none;border:1px solid var(--border);color:var(--muted);width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:14px;flex-shrink:0}
+.hide-history-btn:hover{color:var(--text)}
+.chat-session-list{flex:1;overflow-y:auto;padding:8px}
+.chat-session-item{padding:9px 10px;border-radius:7px;font-size:13px;color:var(--muted);cursor:pointer;margin-bottom:2px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.chat-session-item:hover{background:var(--card);color:var(--text)}
+.chat-session-item.active{background:#58a6ff15;color:var(--accent)}
+.chat-session-item .title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.chat-session-item .del-btn{opacity:0;font-size:11px;color:var(--red);flex-shrink:0}
+.chat-session-item:hover .del-btn{opacity:1}
+
+body.history-collapsed .chat-sidebar{margin-left:-230px}
+.show-history-btn{display:none;position:absolute;top:14px;left:14px;z-index:5;background:var(--card);border:1px solid var(--border);color:var(--text);width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:14px;transition:left .15s}
+body.history-collapsed .show-history-btn{display:block}
+body.nav-collapsed.history-collapsed .show-history-btn{left:58px}
+
+.chat-sidebar-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:24}
+body.mobile-history-open .chat-sidebar-backdrop{display:block}
+
+.chat-wrap{display:flex;flex-direction:column;flex:1;overflow:hidden}
+.chat-header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;background:var(--card);flex-shrink:0;transition:padding-left .2s ease}
+body.nav-collapsed .chat-header{padding-left:56px}
+body.history-collapsed .chat-header{padding-left:56px}
+body.nav-collapsed.history-collapsed .chat-header{padding-left:100px}
+.chat-header h2{font-size:15px;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.chat-header h2:hover{color:var(--accent)}
+.mobile-history-btn{display:none;background:none;border:1px solid var(--border);color:var(--text);width:34px;height:34px;border-radius:8px;cursor:pointer;font-size:14px;flex-shrink:0}
+
+/* Model switcher dropdown */
+
+.messages{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:16px}
+.msg{display:flex;flex-direction:column;max-width:78%;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.msg.user{align-self:flex-end;align-items:flex-end}
+.msg.assistant{align-self:flex-start;align-items:flex-start}
+
+.bubble{padding:12px 16px;border-radius:16px;font-size:14px;line-height:1.7;word-wrap:break-word}
+.msg.user .bubble{background:var(--grad-blue-purple);color:#fff;border-bottom-right-radius:4px}
+.msg.assistant .bubble{background:var(--card);border:1px solid var(--border);color:var(--text);border-bottom-left-radius:4px}
+
+.msg-meta{font-size:11px;color:var(--muted);margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.memory-badge{background:#a371f7;color:#0d1117;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700}
+.pdf-badge{background:#79c0ff;color:#0d1117;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700}
+.web-badge{background:#56d364;color:#0d1117;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700}
+.doc-badge{background:#f0b93e;color:#0d1117;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700}
+.direct-badge{background:#3fb950;color:#0d1117;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700}
+
+.sources{margin-top:8px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:12px}
+.sources .src-title{color:var(--muted);font-weight:600;margin-bottom:6px}
+.sources a{color:var(--accent);font-size:11px;display:block;margin-bottom:3px}
+
+.file-download-card{margin-top:8px;padding:12px 14px;background:var(--bg);border:1px solid var(--accent);border-radius:10px;display:flex;align-items:center;gap:10px}
+.file-download-card .icon{font-size:24px}
+.file-download-card .info{flex:1}
+.file-download-card .info .name{font-size:13px;font-weight:600}
+.file-download-card a.dl-btn{background:var(--accent);color:#000;padding:6px 14px;border-radius:7px;font-size:12px;font-weight:600}
+
+.image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:8px;max-width:400px}
+.image-grid img{width:100%;height:120px;object-fit:cover;border-radius:8px;border:1px solid var(--border)}
+
+.copy-btn,.edit-btn{background:var(--bg);border:1px solid var(--border);color:var(--muted);cursor:pointer;font-size:12px;padding:5px 12px;border-radius:8px;display:inline-flex;align-items:center;gap:4px;min-height:32px}
+.copy-btn:hover,.edit-btn:hover{color:var(--text);border-color:var(--accent)}
+.copy-btn.copied{color:var(--green);border-color:var(--green)}
+.regen-btn{background:none;border:1px solid var(--border);color:var(--muted);cursor:pointer;font-size:11px;padding:2px 8px;border-radius:10px;margin-left:4px}
+.regen-btn:hover{color:var(--text);border-color:var(--text)}
+
+.typing{display:none;align-self:flex-start}
+.typing.visible{display:flex}
+.typing .bubble{background:var(--card);border:1px solid var(--border)}
+.dots span{display:inline-block;width:6px;height:6px;background:var(--muted);border-radius:50%;margin:0 2px;animation:dot 1.4s infinite both}
+.dots span:nth-child(2){animation-delay:.2s}
+.dots span:nth-child(3){animation-delay:.4s}
+@keyframes dot{0%,80%,100%{transform:scale(0)}40%{transform:scale(1)}}
+
+.input-area{padding:14px 20px 16px;border-top:1px solid var(--border);background:var(--card);flex-shrink:0}
+.attach-preview{display:none;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--accent);border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:12px}
+.attach-preview.visible{display:flex}
+.attach-preview .remove-attach{margin-left:auto;color:var(--red);cursor:pointer;font-weight:700}
+.input-row{display:flex;gap:8px;align-items:flex-end}
+.plus-btn{background:var(--bg);border:1px solid var(--border);color:var(--text);width:44px;height:44px;border-radius:10px;cursor:pointer;font-size:22px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.plus-btn:hover{border-color:var(--accent);color:var(--accent)}
+#msg-input{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px;font-family:inherit;resize:none;min-height:44px;max-height:140px;overflow-y:auto}
+#msg-input:focus{outline:none;border-color:var(--accent)}
+#send-btn{background:var(--accent);color:#000;border:none;width:44px;height:44px;border-radius:10px;cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+#send-btn:disabled{opacity:.4;cursor:default}
+
+.setup-banner{background:#d2992215;border:1px solid var(--yellow)40;border-radius:10px;padding:16px 20px;margin:20px;font-size:14px}
+.setup-banner strong{color:var(--yellow)}
+.setup-banner a{color:var(--yellow)}
+
+.bubble strong,.bubble b{font-weight:700}
+.bubble em,.bubble i{font-style:italic}
+.bubble code{background:#2d333b;color:#79c0ff;padding:2px 6px;border-radius:4px;font-size:13px;font-family:'Consolas',monospace}
+.msg.user .bubble code{background:#00000030;color:#fff}
+.bubble pre{background:#161b22;border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin:8px 0;overflow-x:auto}
+.bubble pre code{background:none;padding:0;color:#c9d1d9;font-size:13px;line-height:1.6;white-space:pre}
+.msg.user .bubble pre{background:#00000030;border-color:#ffffff30}
+.bubble .bubble-heading{display:block;font-weight:800;line-height:1.35}
+.bubble h3.bubble-heading{font-size:19px;margin:12px 0 6px;padding-bottom:4px;border-bottom:1px solid currentColor;opacity:.95}
+.bubble h4.bubble-heading{font-size:16.5px;margin:10px 0 5px}
+.bubble h5.bubble-heading{font-size:14.5px;margin:8px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.msg.user .bubble h5.bubble-heading{color:#ffffffcc}
+.bubble ul,.bubble ol{margin:6px 0 10px 24px}
+.bubble ul{list-style-type:disc}
+.bubble ol{list-style-type:decimal}
+.bubble li{margin-bottom:5px;padding-left:2px}
+.bubble li::marker{color:var(--mark)}
+.msg.user .bubble li::marker{color:#fff}
+.bubble blockquote{border-left:3px solid var(--mark);background:#f0b93e14;color:var(--text);padding:9px 14px;margin:10px 0;border-radius:0 8px 8px 0;font-style:italic;line-height:1.7}
+.msg.user .bubble blockquote{border-left-color:#fff;background:#ffffff22;color:#fff}
+
+@media(max-width:768px){
+  .chat-sidebar{
+    position:fixed; top:0; left:0; bottom:0; z-index:25; width:260px;
+    transform:translateX(-100%); transition:transform .2s ease;
+    margin-left:0 !important;
+  }
+  body.mobile-history-open .chat-sidebar{ transform:translateX(0); }
+  .show-history-btn{display:none !important}
+  .mobile-history-btn{display:flex;align-items:center;justify-content:center}
+  body.nav-collapsed .chat-header,
+  body.history-collapsed .chat-header,
+  body.nav-collapsed.history-collapsed .chat-header{padding-left:20px}
+  .msg{max-width:90%}
+}
+
+.msg-time{font-size:11px;color:var(--text-dim,#8b949e);margin:3px 8px 0;opacity:.8}
+.msg.user .msg-time{text-align:right}
+.doc-badge{cursor:pointer;user-select:none}
+.doc-list{display:none}
+.doc-item{padding:6px 8px;border-radius:8px;background:rgba(88,166,255,.08);margin:4px 0;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.doc-sub{font-size:11.5px;opacity:.75}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="chat-layout">
+  <button class="show-history-btn" onclick="toggleHistoryCollapse()" title="Show chat history">🕘</button>
+  <div class="chat-sidebar-backdrop" onclick="closeMobileHistory()"></div>
+
+  <div class="chat-sidebar">
+    <div class="chat-sidebar-header">
+      <button class="new-chat-btn" onclick="createNewChat()">+ New Chat</button>
+      <button class="hide-history-btn" onclick="hideHistoryPanel()" title="Hide chat history">⟨⟨</button>
+    </div>
+    <div class="chat-session-list" id="session-list">
+      {% for s in all_sessions %}
+      <div class="chat-session-item {% if s.id == current_session_id %}active{% endif %}" data-id="{{ s.id }}" onclick="switchChat('{{ s.id }}')">
+        <span class="title">{{ s.title }}</span>
+        <span class="del-btn" onclick="event.stopPropagation(); deleteChat('{{ s.id }}')">✕</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="chat-wrap">
+    <div class="chat-header">
+      <button class="mobile-history-btn" onclick="toggleMobileHistory()" title="Chat history">🕘</button>
+      <h2 id="chat-title" ondblclick="renameCurrentChat()" title="Double-click to rename">💬 {{ all_sessions[0].title if all_sessions else "New Chat" }}</h2>
+
+    </div>
+
+    {% if not has_key and session.is_admin %}
+    <div class="setup-banner">
+      <strong>⚙️ Set up your AI first</strong><br>
+      Go to <a href="/settings">Settings</a> and add a free <strong>Groq API key</strong>.
+      Get one at <a href="https://console.groq.com" target="_blank">console.groq.com</a> (2 minutes, no card).
+    </div>
+    {% endif %}
+
+    <div class="messages" id="messages">
+      <div class="msg assistant" id="welcome-msg" {% if history %}style="display:none"{% endif %}>
+        <div class="bubble">
+          👋 Hi! I'm Recall — your personal AI assistant.<br><br>
+          Ask me anything, attach a file with the + button, or say "memorize this: ..." to save something permanently.
+        </div>
+      </div>
+
+      {% for msg in history %}
+      <div class="msg {{ msg.role }}">
+        <div class="bubble" data-raw="{{ msg.content | e }}">{{ msg.content | chatformat }}</div>
+        {% if msg.meta and msg.meta.keyword_results %}<div class="kw-card" data-kw="{{ msg.meta.keyword_results | tojson | e }}"></div>{% endif %}
+        <div class="msg-time" data-ts="{{ msg.created_at }}"></div>
+        <div class="msg-meta">
+          {% if msg.role == 'assistant' %}<button class="copy-btn" onclick="copyMessage(this)" title="Copy">📋 Copy</button>
+          <button class="copy-btn fb-btn" onclick="sendFeedback(this, 1)" data-mid="{{ msg.id }}" title="Good answer: Recall learns from it">👍</button>
+          <button class="copy-btn fb-btn" onclick="sendFeedback(this, -1)" data-mid="{{ msg.id }}" title="Wrong or not helpful: tell Recall what you wanted">👎</button>{% endif %}
+          {% if msg.role == 'user' %}
+          <button class="copy-btn" onclick="copyMessage(this)" title="Copy">📋 Copy</button>
+          <button class="edit-btn" onclick="editMessage(this)" title="Edit and resend">✏️ Edit</button>
+          {% endif %}
+          {% if msg.meta %}
+          {% if msg.meta.memory_updated %}<span class="memory-badge">🧠 Saved to memory</span>{% endif %}
+          {% if msg.meta.pdf_read %}<span class="pdf-badge">📄 PDF read</span>{% endif %}
+          {% if msg.meta.sources %}<span class="web-badge">🌐 Web search used</span>{% endif %}
+          {% if msg.meta.doc_results %}<span class="doc-badge" role="button" tabindex="0" onclick="toggleDocList(this)" title="Tap to see which documents matched">📚 {{ msg.meta.doc_results }} doc match(es) ▾</span>{% endif %}
+          {% if msg.meta.direct_match %}<span class="direct-badge">⚡ Direct from your library — no AI used</span>{% endif %}
+          {% endif %}
+        </div>
+        {% if msg.meta and msg.meta.sources %}
+        <div class="sources"><div class="src-title">Web Sources</div>
+          {% for s in msg.meta.sources %}<a href="{{ s.url }}" target="_blank">🔗 {{ s.title or s.url }}</a>{% endfor %}
+        </div>
+        {% endif %}
+        {% if msg.meta and msg.meta.doc_sources %}
+        <div class="sources doc-list" style="display:none"><div class="src-title">Documents that matched</div>
+          {% for s in msg.meta.doc_sources %}<div class="doc-item">{% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener">{% endif %}📖 <strong>{{ s.title }}</strong>{% if s.url %}</a>{% endif %}<span class="doc-sub">{{ s.collection }}{% if s.author %} · {{ s.author }}{% endif %}{% if s.page %} · page {{ s.page }}{% endif %}</span></div>{% endfor %}
+        </div>
+        {% endif %}
+        {% if msg.meta and msg.meta.file_download %}
+        <div class="file-download-card">
+          <div class="icon">📄</div>
+          <div class="info"><div class="name">{{ msg.meta.file_download.title }}</div></div>
+          <a class="dl-btn" href="{{ msg.meta.file_download.url }}" target="_blank">Download</a>
+        </div>
+        {% endif %}
+        {% if msg.meta and msg.meta.images %}
+        <div class="image-grid">
+          {% for img in msg.meta.images %}<img src="{{ img.url }}" alt="">{% endfor %}
+        </div>
+        {% endif %}
+        {% if msg.meta and msg.meta.image_zip %}
+        <div class="file-download-card">
+          <div class="icon">🖼️</div>
+          <div class="info"><div class="name">{{ msg.meta.image_zip.count }} images of {{ msg.meta.image_zip.person }}</div></div>
+          <a class="dl-btn" href="{{ msg.meta.image_zip.url }}" target="_blank">Download zip</a>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+
+      <div class="msg assistant typing" id="typing">
+        <div class="bubble"><div class="dots"><span></span><span></span><span></span></div><div id="typing-text" style="font-size:12px;color:var(--muted);margin-top:6px"></div></div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="attach-preview" id="attach-preview">
+        <span id="attach-preview-text"></span>
+        <span class="remove-attach" onclick="removeAttachment()">✕</span>
+      </div>
+      <div class="level-row">
+        <span title="How hard Recall works on each question. Higher = slower, uses more AI requests, but finds and writes much more.">🔬 Research</span>
+        <input type="range" id="level" min="1" max="5" step="1" value="2" oninput="levelChanged()">
+        <span id="level-label"></span>
+      </div>
+      <div class="input-row">
+        <input type="file" id="file-input" style="display:none" onchange="handleFileAttach(event)">
+        <button class="plus-btn" onclick="document.getElementById('file-input').click()" title="Attach a file">+</button>
+        <button class="plus-btn" onclick="openKw()" title="Keyword search: enter 5-10 keywords and find every detail about them" style="font-size:15px">🔎</button>
+        <textarea id="msg-input" placeholder="Ask anything" rows="1"></textarea>
+        <button id="send-btn" onclick="sendMessage()">➤</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="kw-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:80;align-items:center;justify-content:center;padding:14px">
+  <div style="background:var(--card);border:1px solid var(--accent);border-radius:14px;padding:16px;max-width:520px;width:100%;max-height:90vh;overflow:auto">
+    <h3 style="margin:0 0 4px">🔎 Keyword search</h3>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">Enter 5–10 keywords (any language or spelling). Recall finds every passage in your library that mentions them — all spellings, sound-alikes and other scripts included.</div>
+    <div id="kw-fields" style="display:flex;flex-direction:column;gap:6px"></div>
+    <button class="copy-btn" style="margin-top:6px" onclick="addKwField()">➕ add keyword</button>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;margin:10px 0;font-size:13px">
+      <label>Match <select id="kw-mode"><option value="any">any keyword</option><option value="all">all keywords together</option></select></label>
+      <label><input type="checkbox" id="kw-extreme" checked> extreme fuzzy</label>
+      <label title="Asks Gemini for related words (uses 1 request per keyword)"><input type="checkbox" id="kw-related"> related words (AI)</label>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="copy-btn" onclick="closeKw()">Cancel</button><button id="kw-go" class="btn-ask" onclick="runKw()">🔎 Find everything</button></div>
+  </div>
+</div>
+<style>
+.level-row{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
+.level-row input[type=range]{width:130px}
+.fb-btn:disabled{opacity:.6}
+.kw-card{margin-top:8px;max-width:100%}.kw-sum{font-size:12px;color:var(--muted);margin-bottom:6px}
+.kw-group,.kw-doc{background:rgba(88,166,255,.06);border:1px solid var(--border);border-radius:10px;padding:6px 10px;margin:6px 0}
+.kw-doc{background:rgba(163,113,247,.06);margin-left:8px}.kw-terms{font-size:11.5px;color:var(--muted);margin:4px 0}
+.kw-pass pre{white-space:pre-wrap;font-family:inherit;font-size:13px;margin:4px 0;max-height:180px;overflow:auto}
+.kw-pass mark{background:#d2992255;color:inherit;border-radius:3px;padding:0 2px}
+.btn-ask{background:linear-gradient(135deg,#58a6ff,#a371f7);color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600;margin-top:8px}
+</style>
+
+<script>
+let currentSessionId = "{{ current_session_id }}";
+let attachedContext = null;  // {filename, text} when a file is attached
+
+const messagesEl = document.getElementById("messages");
+const inputEl    = document.getElementById("msg-input");
+const sendBtn    = document.getElementById("send-btn");
+const typingEl   = document.getElementById("typing");
+
+inputEl.addEventListener("input", () => {
+  inputEl.style.height = "auto";
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + "px";
+});
+
+function isMobileDevice() {
+  return window.innerWidth <= 768 || (('ontouchstart' in window) && navigator.maxTouchPoints > 0);
+}
+inputEl.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    if (isMobileDevice()) return;
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+// "Select All" scoped to one message, not the whole page. Note: this
+// only affects the Ctrl/Cmd+A KEYBOARD shortcut -- a browser's native
+// right-click context menu "Select All" item is part of the browser
+// chrome itself and can't be reprogrammed by any webpage's JS, so that
+// one entry point still selects the whole page. Ctrl+A is the far more
+// common way people actually select-all, so this is what's fixable.
+let lastClickedBubble = null;
+document.addEventListener("mousedown", (e) => {
+  const bubble = e.target.closest(".bubble");
+  if (bubble) lastClickedBubble = bubble;
+});
+document.addEventListener("keydown", (e) => {
+  const isSelectAll = (e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A");
+  if (!isSelectAll) return;
+  const activeTag = (document.activeElement && document.activeElement.tagName) || "";
+  if (activeTag === "INPUT" || activeTag === "TEXTAREA") return;  // native select-all stays normal in text fields
+  if (lastClickedBubble && document.body.contains(lastClickedBubble)) {
+    e.preventDefault();
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    const range = document.createRange();
+    range.selectNodeContents(lastClickedBubble);
+    sel.addRange(range);
+  }
+});
+
+function scrollToBottom() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+
+function formatContent(content) {
+  // Mirrors app.py's _format_chat_content() line-based renderer:
+  // headings (#/##/###), bullet/numbered lists, blockquotes (poems/
+  // quotes -- styled as a callout in CSS), inline **bold**/*italic*/`code`.
+  // Escaping happens per-line-piece before any HTML is added, same as
+  // the Python version, so this stays XSS-safe.
+  function esc(s) {
+    return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+  function inline(s) {
+    s = esc(s);
+    s = s.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>");
+    s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, "<em>$1</em>");
+    s = s.replace(/`([^`]+?)`/g, "<code>$1</code>");
+    return s;
+  }
+
+  const lines = content.split("\n");
+  let out = "";
+  let listState = null;  // "ul" | "ol" | null
+  let bqOpen = false;
+  let inCodeFence = false;
+
+  function closeList() { if (listState) { out += `</${listState}>`; listState = null; } }
+  function closeBq() { if (bqOpen) { out += "</blockquote>"; bqOpen = false; } }
+
+  for (const line of lines) {
+    const stripped = line.trim();
+
+    const fenceM = stripped.match(/^```(\w*)\s*$/);
+    if (fenceM) {
+      if (!inCodeFence) { closeList(); closeBq(); out += "<pre><code>"; inCodeFence = true; }
+      else { out += "</code></pre>"; inCodeFence = false; }
+      continue;
+    }
+    if (inCodeFence) { out += esc(line) + "\n"; continue; }
+
+    const headingM = stripped.match(/^(#{1,3})\s+(.*)$/);
+    if (headingM) {
+      closeList(); closeBq();
+      const tag = `h${headingM[1].length + 2}`;
+      out += `<${tag} class="bubble-heading">${inline(headingM[2])}</${tag}>`;
+      continue;
+    }
+
+    const bqM = stripped.match(/^>\s?(.*)$/);
+    if (bqM) {
+      closeList();
+      if (!bqOpen) { out += "<blockquote>"; bqOpen = true; }
+      out += inline(bqM[1]) + "<br>";
+      continue;
+    }
+    closeBq();
+
+    const ulM = stripped.match(/^[\-\*]\s+(.*)$/);
+    const olM = stripped.match(/^(\d+)[\.\)]\s+(.*)$/);
+    if (ulM) {
+      if (listState !== "ul") { closeList(); out += "<ul>"; listState = "ul"; }
+      out += `<li>${inline(ulM[1])}</li>`;
+      continue;
+    } else if (olM) {
+      // start="N" keeps the number the text really has. Without it, a numbered
+      // list interrupted by a quote block opened a NEW <ol> that restarted at 1
+      // (every quote showed as "1.").
+      if (listState !== "ol") { closeList(); out += `<ol start="${parseInt(olM[1], 10)}">`; listState = "ol"; }
+      out += `<li>${inline(olM[2])}</li>`;
+      continue;
+    }
+    closeList();
+
+    if (/^([\-\*_])\1{2,}$/.test(stripped)) continue;  // drop "---"/"***" horizontal-rule noise
+
+    out += stripped === "" ? "<br>" : inline(line) + "<br>";
+  }
+  if (inCodeFence) out += "</code></pre>";
+  closeList(); closeBq();
+  return out;
+}
+
+function addMessage(role, content, meta) {
+  const welcome = document.getElementById("welcome-msg");
+  if (welcome) welcome.style.display = "none";
+
+  const div = document.createElement("div");
+  div.className = `msg ${role}`;
+  const rawEscaped = content.replace(/&/g,"&amp;").replace(/"/g,"&quot;");
+  div.innerHTML = `<div class="bubble" data-raw="${rawEscaped}">${formatContent(content)}</div>`;
+  const tDiv = document.createElement("div");
+  tDiv.className = "msg-time";
+  tDiv.dataset.ts = (meta && meta.created_at) || new Date().toISOString();
+  if (meta && meta.keyword_results) {
+    const kc = document.createElement("div"); kc.className = "kw-card"; div.appendChild(kc); renderKw(kc, meta.keyword_results);
+  }
+  div.appendChild(tDiv);
+  formatTimes(div);
+
+  const metaDiv = document.createElement("div");
+  metaDiv.className = "msg-meta";
+  if (role === "assistant") {
+    metaDiv.innerHTML += `<button class="copy-btn" onclick="copyMessage(this)" title="Copy">📋 Copy</button>`;
+    if (meta && meta.id) metaDiv.innerHTML += `<button class="copy-btn fb-btn" onclick="sendFeedback(this, 1)" data-mid="${meta.id}" title="Good answer: Recall learns from it">👍</button><button class="copy-btn fb-btn" onclick="sendFeedback(this, -1)" data-mid="${meta.id}" title="Wrong or not helpful: tell Recall what you wanted">👎</button>`;
+  }
+  if (role === "user") {
+    metaDiv.innerHTML += `<button class="copy-btn" onclick="copyMessage(this)" title="Copy">📋 Copy</button>`;
+    metaDiv.innerHTML += `<button class="edit-btn" onclick="editMessage(this)" title="Edit and resend">✏️ Edit</button>`;
+  }
+  if (meta) {
+    if (meta.memory_updated) metaDiv.innerHTML += `<span class="memory-badge">🧠 Saved to memory</span>`;
+    if (meta.pdf_read)       metaDiv.innerHTML += `<span class="pdf-badge">📄 PDF read</span>`;
+    if (meta.sources && meta.sources.length > 0) metaDiv.innerHTML += `<span class="web-badge">🌐 Web search used</span>`;
+    if (meta.doc_results > 0) metaDiv.innerHTML += `<span class="doc-badge" role="button" tabindex="0" onclick="toggleDocList(this)" title="Tap to see which documents matched">📚 ${meta.doc_results} doc match(es) ▾</span>`;
+    if (meta.direct_match) metaDiv.innerHTML += `<span class="direct-badge">⚡ Direct from your library — no AI used</span>`;
+  }
+  div.appendChild(metaDiv);
+
+  if (meta && meta.sources && meta.sources.length > 0) {
+    const srcDiv = document.createElement("div");
+    srcDiv.className = "sources";
+    srcDiv.innerHTML = `<div class="src-title">Web Sources</div>` +
+      meta.sources.map(s => `<a href="${s.url}" target="_blank" rel="noopener">🔗 ${s.title || s.url}</a>`).join("");
+    div.appendChild(srcDiv);
+  }
+  if (meta && meta.doc_sources && meta.doc_sources.length > 0) {
+    const docSrcDiv = document.createElement("div");
+    docSrcDiv.className = "sources doc-list";
+    docSrcDiv.style.display = "none";
+    const e = t => String(t == null ? "" : t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    docSrcDiv.innerHTML = `<div class="src-title">Documents that matched</div>` +
+      meta.doc_sources.map(s => {
+        const name = `📖 <strong>${e(s.title)}</strong>`;
+        const sub = [s.collection, s.author, s.page ? "page " + s.page : ""].filter(Boolean).map(e).join(" · ");
+        return `<div class="doc-item">${s.url ? `<a href="${e(s.url)}" target="_blank" rel="noopener">${name}</a>` : name}<span class="doc-sub">${sub}</span></div>`;
+      }).join("");
+    div.appendChild(docSrcDiv);
+  }
+  if (meta && meta.file_download) {
+    const fdDiv = document.createElement("div");
+    fdDiv.className = "file-download-card";
+    fdDiv.innerHTML = `<div class="icon">📄</div><div class="info"><div class="name">${meta.file_download.title}</div></div>
+      <a class="dl-btn" href="${meta.file_download.url}" target="_blank">Download</a>`;
+    div.appendChild(fdDiv);
+  }
+  if (meta && meta.images && meta.images.length > 0) {
+    const imgDiv = document.createElement("div");
+    imgDiv.className = "image-grid";
+    imgDiv.innerHTML = meta.images.map(img => `<img src="${img.url}" alt="">`).join("");
+    div.appendChild(imgDiv);
+  }
+  if (meta && meta.image_zip) {
+    const zipDiv = document.createElement("div");
+    zipDiv.className = "file-download-card";
+    zipDiv.innerHTML = `<div class="icon">🖼️</div><div class="info"><div class="name">${meta.image_zip.count} images of ${meta.image_zip.person}</div></div>
+      <a class="dl-btn" href="${meta.image_zip.url}" target="_blank">Download zip</a>`;
+    div.appendChild(zipDiv);
+  }
+
+  typingEl.before(div);
+  scrollToBottom();
+  updateRegenerateButtons();
+}
+
+// ── File attach (+ button) ──────────────────────────────────────
+async function handleFileAttach(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("session_id", currentSessionId);
+
+  document.getElementById("attach-preview-text").textContent = `📎 Uploading ${file.name}...`;
+  document.getElementById("attach-preview").classList.add("visible");
+
+  try {
+    const resp = await fetch("/api/chat_attach", {method: "POST", body: formData});
+    const data = await resp.json();
+    if (data.success) {
+      if (data.type === "text") {
+        attachedContext = {filename: data.filename, text: data.text};
+        document.getElementById("attach-preview-text").textContent = `📎 ${data.filename} attached`;
+      } else {
+        document.getElementById("attach-preview-text").textContent = `📎 ${data.note}`;
+      }
+    } else {
+      document.getElementById("attach-preview-text").textContent = `⚠️ ${data.error}`;
+    }
+  } catch (e) {
+    document.getElementById("attach-preview-text").textContent = `⚠️ Upload failed`;
+  }
+  event.target.value = "";
+}
+function removeAttachment() {
+  attachedContext = null;
+  document.getElementById("attach-preview").classList.remove("visible");
+}
+
+// ── Send / receive ───────────────────────────────────────────────
+// ── Answers are produced by the server in the background and fetched by polling, so a phone that locks its
+// screen, reloads the tab or loses the connection for a moment never loses the chat or the answer. ──
+let lastSeenId = {{ last_id|default(0) }};
+let pollTimer = null;
+
+function formatTimes(root) {
+  (root || document).querySelectorAll(".msg-time[data-ts]").forEach(el => {
+    if (el.dataset.done) return;
+    const d = new Date(el.dataset.ts);
+    if (isNaN(d)) return;
+    el.textContent = d.toLocaleString([], {day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit"});
+    el.dataset.done = "1";
+  });
+}
+function toggleDocList(badge) {
+  const msg = badge.closest(".msg");
+  const list = msg && msg.querySelector(".doc-list");
+  if (!list) return;
+  list.style.display = list.style.display === "none" ? "block" : "none";
+}
+function focusInputIfDesktop() {
+  // never pop the phone keyboard open by itself
+  if (!isMobileDevice()) inputEl.focus();
+}
+function setTitleInPlace(title) {
+  if (!title) return;
+  const activeItem = document.querySelector(".chat-session-item.active .title");
+  if (activeItem) activeItem.textContent = title;
+  const h = document.getElementById("chat-title");
+  if (h) h.textContent = "💬 " + title;
+}
+function stopPolling() { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
+function pollAnswer() {
+  stopPolling();
+  pollTimer = setTimeout(async () => {
+    try {
+      const r = await fetch(`/api/chat_poll/${currentSessionId}?after=${lastSeenId}`, {cache: "no-store"});
+      const d = await r.json();
+      if (d.messages && d.messages.length) {
+        d.messages.forEach(m => { addMessage(m.role, m.content, Object.assign({}, m.meta, {created_at: m.created_at, id: m.id})); lastSeenId = Math.max(lastSeenId, m.id); });
+        setTitleInPlace(d.title);
+      }
+      const tt = document.getElementById("typing-text"); if (tt) tt.textContent = d.working ? (d.progress || "") : "";
+      if (d.working) { pollAnswer(); return; }
+      typingEl.classList.remove("visible"); sendBtn.disabled = false;
+    } catch (e) { pollAnswer(); }   // network hiccup: keep trying, the answer is safe on the server
+  }, 1500);
+}
+
+async function postQuestion(text, regenerate) {
+  sendBtn.disabled = true;
+  typingEl.classList.add("visible");
+  scrollToBottom();
+  try {
+    const resp = await fetch("/api/chat", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message: text, session_id: currentSessionId, regenerate: !!regenerate, level: currentLevel()}),
+    });
+    const data = await resp.json();
+    if (data.error) {
+      typingEl.classList.remove("visible"); sendBtn.disabled = false;
+      addMessage("assistant", "⚠️ " + data.error);
+      return;
+    }
+    lastSeenId = Math.max(lastSeenId, data.after_id || 0);
+    pollAnswer();
+  } catch (e) {
+    typingEl.classList.remove("visible"); sendBtn.disabled = false;
+    addMessage("assistant", "⚠️ Network error. Is the server running?");
+  }
+}
+
+async function sendMessage() {
+  let text = inputEl.value.trim();
+  if (!text) return;
+  if (attachedContext) { text = `📎 ${attachedContext.filename}\n${text}`; }
+  addMessage("user", text);
+  inputEl.value = "";
+  inputEl.style.height = "auto";
+  removeAttachment();
+  await postQuestion(text, false);
+  // (no inputEl.focus() here: that opened the phone keyboard after every answer)
+}
+
+async function createNewChat() {
+  const resp = await fetch("/api/new_chat", {method: "POST"});
+  const data = await resp.json();
+  window.location.href = "/chat/" + data.session_id;
+}
+
+function switchChat(sessionId) {
+  if (sessionId === currentSessionId) return;
+  window.location.href = "/chat/" + sessionId;
+}
+
+async function deleteChat(sessionId) {
+  if (!confirm("Delete this chat permanently? This cannot be undone.")) return;
+  const resp = await fetch("/api/delete_chat/" + sessionId, {method: "POST"});
+  const data = await resp.json();
+  if (sessionId === currentSessionId) {
+    window.location.href = "/chat/" + data.redirect_session_id;
+  } else {
+    window.location.href = "/chat/" + currentSessionId;
+  }
+}
+
+async function renameCurrentChat() {
+  const titleEl = document.getElementById("chat-title");
+  const current = titleEl.textContent.replace("💬 ", "").trim();
+  const newTitle = prompt("Rename this chat:", current);
+  if (!newTitle || newTitle === current) return;
+  await fetch("/api/rename_chat", {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({session_id: currentSessionId, title: newTitle}),
+  });
+  window.location.href = "/chat/" + currentSessionId;
+}
+
+function editMessage(btn) {
+  const bubble = btn.closest(".msg").querySelector(".bubble");
+  const text = bubble.dataset.raw || bubble.innerText;
+  inputEl.value = text;
+  inputEl.style.height = "auto";
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + "px";
+  inputEl.focus();
+  inputEl.setSelectionRange(text.length, text.length);
+  inputEl.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+// Turns the decorated markdown shown in a bubble into clean plain text for copying:
+// keeps paragraphs, bullets and numbering, drops the *, **, __, #, >, >>>, <<< symbols.
+function cleanForCopy(md) {
+  let t = String(md).replace(/\r\n?/g, "\n");
+  const out = [];
+  let inFence = false;
+  for (let line of t.split("\n")) {
+    const trimmed = line.trim();
+    if (/^```/.test(trimmed)) { inFence = !inFence; continue; }          // drop fence lines, keep the code
+    if (inFence) { out.push(line); continue; }
+    if (/^([\-\*_=~#>< ]){3,}$/.test(trimmed) && !/\w/.test(trimmed)) { out.push(""); continue; }  // ---, ***, >>>, <<<, ====
+    line = line.replace(/^\s*#{1,6}\s+/, "");                           // headings
+    line = line.replace(/^\s*(?:>\s*)+/, "");                           // quote markers > and >>>
+    line = line.replace(/^\s*<{2,}\s*/, "").replace(/\s*(?:>{2,}|<{2,})\s*$/g, "");  // <<< / >>> decoration at the ends
+    const bullet = line.match(/^(\s*)[\-\*\u2022]\s+(.*)$/);
+    if (bullet) line = bullet[1] + "\u2022 " + bullet[2];                // keep bullets, as a real bullet
+    line = line.replace(/\*\*\*(.+?)\*\*\*/g, "$1")
+               .replace(/\*\*(.+?)\*\*/g, "$1")
+               .replace(/__(.+?)__/g, "$1")
+               .replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,;:!?]|$)/g, "$1$2")
+               .replace(/(^|[\s(])_([^_\n]+?)_(?=[\s).,;:!?]|$)/g, "$1$2")
+               .replace(/`([^`\n]+?)`/g, "$1");
+    out.push(line.replace(/[ \t]+$/g, ""));
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// Also clean text the user selects by hand inside an assistant answer (Ctrl+C / right-click Copy).
+document.addEventListener("copy", (e) => {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return;
+  const node = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+  const bubble = node && node.closest ? node.closest(".msg.assistant .bubble") : null;
+  if (!bubble) return;
+  e.clipboardData.setData("text/plain", cleanForCopy(sel.toString()));
+  e.preventDefault();
+});
+
+function copyMessage(btn) {
+  const msgEl = btn.closest(".msg");
+  const bubble = msgEl.querySelector(".bubble");
+  let text = bubble.dataset.raw || bubble.innerText;
+  if (msgEl.classList.contains("assistant")) text = cleanForCopy(text);
+  const showCopied = () => {
+    const original = btn.innerHTML;
+    btn.innerHTML = "✓ Copied";
+    btn.classList.add("copied");
+    setTimeout(() => { btn.innerHTML = original; btn.classList.remove("copied"); }, 1500);
+  };
+  const showFailed = () => {
+    const original = btn.innerHTML;
+    btn.innerHTML = "✗ Failed";
+    setTimeout(() => { btn.innerHTML = original; }, 1500);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(showCopied).catch(() => fallbackCopy(text, showCopied, showFailed));
+  } else {
+    fallbackCopy(text, showCopied, showFailed);
+  }
+}
+function fallbackCopy(text, onSuccess, onFail) {
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.style.position = "fixed";
+  textarea.style.left = "-9999px";
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  try {
+    const ok = document.execCommand("copy");
+    ok ? onSuccess() : onFail();
+  } catch (e) { onFail(); }
+  document.body.removeChild(textarea);
+}
+
+function updateRegenerateButtons() {
+  document.querySelectorAll(".regen-btn").forEach(b => b.remove());
+  const assistantMsgs = Array.from(messagesEl.querySelectorAll(".msg.assistant:not(.typing)"));
+  if (assistantMsgs.length === 0) return;
+  const lastAssistant = assistantMsgs[assistantMsgs.length - 1];
+  let prev = lastAssistant.previousElementSibling;
+  while (prev && !prev.classList.contains("user")) prev = prev.previousElementSibling;
+  if (!prev) return;
+  const userBubble = prev.querySelector(".bubble");
+  const userText = userBubble.dataset.raw || userBubble.innerText;
+  const metaDiv = lastAssistant.querySelector(".msg-meta");
+  if (!metaDiv) return;
+  const btn = document.createElement("button");
+  btn.className = "regen-btn";
+  btn.textContent = "🔄 Regenerate";
+  btn.onclick = () => regenerateResponse(userText);
+  metaDiv.appendChild(btn);
+}
+
+async function regenerateResponse(userText) {
+  await postQuestion(userText, true);
+}
+
+function toggleHistoryCollapse() {
+  document.body.classList.toggle("history-collapsed");
+  localStorage.setItem("recall_history_collapsed", document.body.classList.contains("history-collapsed") ? "1" : "0");
+}
+if (localStorage.getItem("recall_history_collapsed") === "1") {
+  document.body.classList.add("history-collapsed");
+}
+function hideHistoryPanel() {
+  if (window.innerWidth <= 768) document.body.classList.remove("mobile-history-open");
+  else toggleHistoryCollapse();
+}
+function toggleMobileHistory() { document.body.classList.toggle("mobile-history-open"); }
+function closeMobileHistory() { document.body.classList.remove("mobile-history-open"); }
+
+
+// ── research level ──────────────────────────────────────────────
+const LEVEL_NAMES = {1: "Quick — seconds", 2: "Normal", 3: "Deep — slower, wider", 4: "Thorough — reads everything found, minutes", 5: "Maximum — as long as it needs, full detail"};
+function currentLevel() { return parseInt(document.getElementById("level").value || "2"); }
+function levelChanged() {
+  const v = currentLevel();
+  document.getElementById("level-label").textContent = LEVEL_NAMES[v];
+  try { localStorage.setItem("recall_level", String(v)); } catch (e) {}
+}
+(function initLevel() {
+  let v = 2; try { v = parseInt(localStorage.getItem("recall_level") || "2"); } catch (e) {}
+  document.getElementById("level").value = Math.max(1, Math.min(5, v || 2));
+  levelChanged();
+})();
+
+// ── feedback (the learning ability) ─────────────────────────────
+async function sendFeedback(btn, rating) {
+  let comment = "";
+  if (rating < 0) {
+    comment = prompt("What was wrong, or what did you want? (optional — Recall learns from this)") || "";
+  }
+  const r = await fetch("/api/feedback", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({session_id: currentSessionId, msg_id: parseInt(btn.dataset.mid), rating, comment})});
+  const d = await r.json();
+  if (d.success) {
+    btn.parentElement.querySelectorAll(".fb-btn").forEach(b => b.disabled = true);
+    btn.textContent = rating > 0 ? "👍 thanks" : "👎 noted — learning";
+  }
+}
+
+// ── keyword search ──────────────────────────────────────────────
+function openKw() {
+  document.getElementById("kw-modal").style.display = "flex";
+  const box = document.getElementById("kw-fields");
+  if (!box.children.length) { for (let i = 0; i < 5; i++) addKwField(); }
+  box.querySelector("input").focus();
+}
+function closeKw() { document.getElementById("kw-modal").style.display = "none"; }
+function addKwField(v) {
+  const box = document.getElementById("kw-fields");
+  if (box.children.length >= 10) return;
+  const i = document.createElement("input"); i.type = "text"; i.placeholder = "keyword " + (box.children.length + 1); i.value = v || "";
+  i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); const n = i.nextElementSibling; if (n) n.focus(); else if (box.children.length < 10) { addKwField(); box.lastChild.focus(); } else runKw(); } });
+  box.appendChild(i);
+}
+async function runKw() {
+  const kws = [...document.querySelectorAll("#kw-fields input")].map(i => i.value.trim()).filter(Boolean);
+  if (!kws.length) { alert("Enter at least one keyword."); return; }
+  const btn = document.getElementById("kw-go"); btn.disabled = true; btn.textContent = "Searching…";
+  try {
+    const r = await fetch("/api/keyword_search", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({keywords: kws, session_id: currentSessionId, mode: document.getElementById("kw-mode").value,
+        extreme: document.getElementById("kw-extreme").checked, related: document.getElementById("kw-related").checked})});
+    const d = await r.json();
+    if (d.error) { alert(d.error); return; }
+    closeKw();
+    addMessage("user", "🔎 Keyword search: " + kws.join(", "));
+    addMessage("assistant", "**Keyword search** (" + d.result.mode + "): " + d.result.keywords.join(", "), {keyword_results: d.result, id: d.message && d.message.id});
+    if (d.message) lastSeenId = Math.max(lastSeenId, d.message.id);
+    scrollToBottom();
+  } catch (e) { alert("Keyword search failed: " + e); }
+  finally { btn.disabled = false; btn.textContent = "🔎 Find everything"; }
+}
+function renderKw(container, res) {
+  const e = t => String(t == null ? "" : t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  let h = `<div class="kw-sum">${res.total_passages} passage(s) · ${res.seconds}s</div>`;
+  res.groups.forEach((g, gi) => {
+    h += `<details class="kw-group" ${gi === 0 ? "open" : ""}><summary><b>${e(g.keyword)}</b> — ${g.passage_count} passage(s) in ${g.document_count} document(s)</summary>
+      <div class="kw-terms">also searched as: ${g.terms.slice(0, 12).map(e).join(", ")}</div>`;
+    g.documents.forEach(d => {
+      h += `<details class="kw-doc"><summary>📖 ${e(d.title)} <span class="doc-sub">${e(d.collection)}${d.author ? " · " + e(d.author) : ""} · ${d.count} hit(s)</span></summary>` +
+        d.passages.map(p => `<div class="kw-pass">${p.page ? `<span class="doc-sub">page ${p.page}</span>` : ""}<pre>${p.html}</pre></div>`).join("") + `</details>`;
+    });
+    h += `</details>`;
+  });
+  h += `<button class="btn-ask" onclick="askAboutKw(${JSON.stringify(res.keywords).replace(/"/g, "&quot;")})">🧠 Ask Recall to explain everything found</button>`;
+  container.innerHTML = h;
+}
+function askAboutKw(kws) {
+  inputEl.value = "Explain everything the library says about: " + kws.join(", ");
+  sendMessage();
+}
+document.querySelectorAll(".kw-card[data-kw]").forEach(el => { try { renderKw(el, JSON.parse(el.dataset.kw)); } catch (e) {} });
+
+scrollToBottom();
+focusInputIfDesktop();
+updateRegenerateButtons();
+formatTimes();
+// keep the address bar on THIS chat, so a reload / returning to the tab reopens the same conversation
+try { history.replaceState(null, "", "/chat/" + currentSessionId); } catch (e) {}
+{% if job_working %}
+typingEl.classList.add("visible"); sendBtn.disabled = true; pollAnswer();
+{% endif %}
+</script>
+{% endblock %}

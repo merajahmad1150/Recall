@@ -1,0 +1,108 @@
+{% extends "base.html" %}{% block title %}Search{% endblock %}
+{% block content %}
+<div class="topbar">
+  <h2>🔍 Search Documents</h2>
+  <form class="search-box" action="/search" method="get">
+    <input name="q" type="text" value="{{ query }}" placeholder="Search your docs..." autocomplete="off" autofocus>
+    <button type="submit">Search</button>
+  </form>
+</div>
+<div class="content">
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+  {% for col in collections %}
+  <a href="/search?q={{ query }}&col={{ col }}" class="badge {{ col }}" style="padding:4px 12px;cursor:pointer;{% if selected_col==col %}outline:1px solid currentColor{% endif %}">{{ col }}</a>
+  {% endfor %}
+  <a href="/search?q={{ query }}&col=all" class="badge" style="background:var(--border);color:var(--text);padding:4px 12px;{% if selected_col=='all' %}outline:1px solid var(--text){% endif %}">All</a>
+</div>
+{% if query %}
+<div class="card" style="margin-bottom:16px;padding:14px">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+    <div>
+      <strong style="font-size:13px">🔎 Not finding the exact quote?</strong>
+      <div style="color:var(--muted);font-size:12px;margin-top:2px">
+        Deep Search reads every page of every PDF/doc directly (exact → fuzzy/OCR-tolerant → AI-verified),
+        instead of the normal index. Slower, but built for pinpointing one exact passage and its page number.
+      </div>
+    </div>
+    <button type="button" class="btn btn-muted" style="font-size:12px;padding:6px 14px;white-space:nowrap" onclick="runDeepSearch()">Run Deep Search</button>
+  </div>
+  <div id="deep-search-status" style="font-size:12px;color:var(--muted);margin-top:10px"></div>
+  <div id="deep-search-results" style="margin-top:10px"></div>
+</div>
+  {% if results %}
+  <p style="color:var(--muted);font-size:13px;margin-bottom:16px">{{ results|length }} result(s) for "<strong style="color:var(--text)">{{ query }}</strong>"</p>
+  {% for r in results %}
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+      <span class="badge {{ r.collection }}">{{ r.collection }}</span>
+      <strong>{{ r.title }}</strong>
+      {% if r.match_type == 'semantic' %}<span style="font-size:10px;background:#7c5cbf20;color:#a78bfa;padding:2px 8px;border-radius:10px">🧠 conceptual match</span>{% endif %}
+      {% if r.match_type == 'hybrid' %}<span style="font-size:10px;background:#3fb95020;color:#3fb950;padding:2px 8px;border-radius:10px">✓ strong match</span>{% endif %}
+      <span style="color:var(--muted);font-size:11px;margin-left:auto">{{ r.score | round(0, 'floor') | int }} pts</span>
+    </div>
+    <div style="font-size:14px;color:#c9d1d9;line-height:1.7">{{ r.snippet|safe }}</div>
+    <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+      <a href="/doc/{{ r.collection }}/{{ r.filename }}" class="btn btn-muted" style="font-size:12px;padding:5px 12px">View full doc →</a>
+      {% if r.source_url %}<a href="{{ r.source_url }}" target="_blank" style="font-size:12px">🎬 Open source</a>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  {% else %}
+  <div class="card" style="text-align:center;padding:40px;color:var(--muted)">
+    <div style="font-size:36px;margin-bottom:10px">🔍</div>
+    No results for "<strong style="color:var(--text)">{{ query }}</strong>"
+  </div>
+  {% endif %}
+{% else %}
+<div class="col-grid">
+  {% set icons={"poetry":"📜","hadith":"☪️","quran":"📖","notes":"📝"} %}
+  {% for col in collections %}
+  <a href="/collection/{{ col }}" class="col-tile">
+    <div class="icon">{{ icons.get(col,"📁") }}</div>
+    <div class="name">{{ col }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+</div>
+<script>
+async function runDeepSearch() {
+  const statusEl = document.getElementById("deep-search-status");
+  const resultsEl = document.getElementById("deep-search-results");
+  const query = {{ query|tojson }};
+  const col = {{ selected_col|tojson }};
+  if (!query) { statusEl.textContent = "Type a search above first."; return; }
+  statusEl.textContent = "⏳ Scanning every document page by page — this can take a while on a large library...";
+  resultsEl.innerHTML = "";
+  try {
+    const resp = await fetch("/api/deep_search", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({query: query, collection: col}),
+    });
+    const data = await resp.json();
+    if (!data.success) { statusEl.textContent = "⚠️ " + (data.error || "Deep search failed."); return; }
+    if (data.count === 0) {
+      statusEl.textContent = "No exact or close match found anywhere in your library for this quote.";
+      return;
+    }
+    statusEl.textContent = `Found ${data.count} match(es):`;
+    resultsEl.innerHTML = data.hits.map(h => {
+      const methodLabel = h.method === "exact" ? "✓ EXACT match"
+        : h.method === "fuzzy" ? `~ approximate match (${h.confidence}% similar)`
+        : `🤖 AI-verified (${h.confidence}% confidence)`;
+      const pageLabel = h.page ? `, page ${h.page}` : "";
+      return `<div class="card" style="margin-top:8px">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+          <span class="badge ${h.collection}">${h.collection}</span>
+          <strong>${h.filename}${pageLabel}</strong>
+          <span style="font-size:11px;color:var(--muted);margin-left:auto">${methodLabel}</span>
+        </div>
+        <div style="font-size:14px;color:#c9d1d9;line-height:1.7;white-space:pre-wrap">${h.context}</div>
+      </div>`;
+    }).join("");
+  } catch (e) {
+    statusEl.textContent = "⚠️ Could not reach the server.";
+  }
+}
+</script>
+{% endblock %}

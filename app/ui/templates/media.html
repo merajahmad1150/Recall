@@ -1,0 +1,93 @@
+{% extends "base.html" %}{% block title %}Add Media{% endblock %}
+{% block head %}
+<style>
+.dep-row{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:6px}
+.dep-ok{color:var(--green)}
+.dep-missing{color:var(--red)}
+.progress-log{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:12px;font-family:monospace;max-height:220px;overflow-y:auto;margin-top:12px;display:none;white-space:pre-wrap;color:var(--muted)}
+.progress-log.visible{display:block}
+</style>
+{% endblock %}
+{% block content %}
+<div class="topbar"><h2>🎬 Add Media — Videos, Links, Audio</h2></div>
+<div class="content">
+<div class="card" style="margin-bottom:16px">
+  <h3 style="margin-bottom:10px;font-size:13px;color:var(--muted);text-transform:uppercase">System Check</h3>
+  <div class="dep-row"><span class="{{ 'dep-ok' if deps.yt_dlp else 'dep-missing' }}">{{ '●' if deps.yt_dlp else '✗' }}</span> yt-dlp (links + playlists)</div>
+  <div class="dep-row"><span class="{{ 'dep-ok' if deps.ffmpeg else 'dep-missing' }}">{{ '●' if deps.ffmpeg else '✗' }}</span> ffmpeg</div>
+  <div class="dep-row"><span class="{{ 'dep-ok' if deps.whisper else 'dep-missing' }}">{{ '●' if deps.whisper else '✗' }}</span> faster-whisper large-v3 (Urdu-tuned)</div>
+  <div class="dep-row"><span class="{{ 'dep-ok' if deps.gdown else 'dep-missing' }}">{{ '●' if deps.gdown else '✗' }}</span> gdown (Google Drive)</div>
+</div>
+<div class="card" style="margin-bottom:16px">
+  <h3 style="margin-bottom:6px">🔗 From a Link</h3>
+  <p style="color:var(--muted);font-size:12px;margin-bottom:14px">YouTube (video or playlist), Instagram, TikTok, Facebook, Twitter/X, Vimeo, Google Drive (public links).</p>
+  <div class="form-group"><label>Collection</label>
+    <select id="link-collection">{% for col in collections %}<option value="{{ col }}">{{ col }}</option>{% endfor %}</select>
+  </div>
+  <div class="form-group"><label>Link</label>
+    <input type="text" id="link-url" placeholder="https://www.youtube.com/watch?v=...">
+  </div>
+  <div class="form-group"><label>Language</label>
+    <select id="link-language">
+      <option value="">Auto-detect</option><option value="ur">Urdu</option><option value="en">English</option>
+      <option value="hi">Hindi</option><option value="ar">Arabic</option>
+    </select>
+  </div>
+  <button class="btn btn-primary" onclick="ingestLink()">Save Permanently</button>
+  <div class="progress-log" id="link-log"></div>
+</div>
+<div class="card">
+  <h3 style="margin-bottom:6px">💻 From Your Computer</h3>
+  <div class="form-group"><label>Collection</label>
+    <select id="local-collection">{% for col in collections %}<option value="{{ col }}">{{ col }}</option>{% endfor %}</select>
+  </div>
+  <div class="form-group"><label>File or Folder Path</label>
+    <input type="text" id="local-path" placeholder='D:\Videos\lecture.mp4'>
+  </div>
+  <div class="form-group"><label>Language</label>
+    <select id="local-language">
+      <option value="">Auto-detect</option><option value="ur">Urdu</option><option value="en">English</option>
+      <option value="hi">Hindi</option><option value="ar">Arabic</option>
+    </select>
+  </div>
+  <button class="btn btn-primary" onclick="ingestLocal()">Save Permanently</button>
+  <div class="progress-log" id="local-log"></div>
+</div>
+</div>
+<script>
+function logTo(elId, text, append=true) {
+  const el = document.getElementById(elId);
+  el.classList.add("visible");
+  el.textContent = append ? (el.textContent + "\n" + text) : text;
+  el.scrollTop = el.scrollHeight;
+}
+async function ingestLink() {
+  const url = document.getElementById("link-url").value.trim();
+  const col = document.getElementById("link-collection").value;
+  const lang = document.getElementById("link-language").value;
+  if (!url) return alert("Paste a link first.");
+  logTo("link-log", "Starting...", false);
+  try {
+    const resp = await fetch("/api/ingest_link", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({url, collection: col, language: lang})});
+    const data = await resp.json();
+    if (data.batch) { logTo("link-log", `Playlist finished: ${data.succeeded}/${data.total}`); data.results.forEach(r => logTo("link-log", (r.success?"✓ ":"✗ ")+(r.title||r.error))); }
+    else if (data.success) logTo("link-log", `✓ Saved: "${data.title}" → ${data.collection}`);
+    else logTo("link-log", `✗ Failed: ${data.error}`);
+  } catch(e) { logTo("link-log", "✗ Network error: " + e); }
+}
+async function ingestLocal() {
+  const path = document.getElementById("local-path").value.trim();
+  const col = document.getElementById("local-collection").value;
+  const lang = document.getElementById("local-language").value;
+  if (!path) return alert("Enter a path first.");
+  logTo("local-log", "Processing...", false);
+  try {
+    const resp = await fetch("/api/ingest_local", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({path, collection: col, language: lang})});
+    const data = await resp.json();
+    if (data.batch) { logTo("local-log", `Finished: ${data.succeeded}/${data.total}`); data.results.forEach(r => logTo("local-log", (r.success?"✓ ":"✗ ")+(r.title||r.error))); }
+    else if (data.success) logTo("local-log", `✓ Saved: "${data.title}" → ${data.collection}`);
+    else logTo("local-log", `✗ Failed: ${data.error}`);
+  } catch(e) { logTo("local-log", "✗ Network error: " + e); }
+}
+</script>
+{% endblock %}

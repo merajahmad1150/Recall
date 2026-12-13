@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block title %}{{ filename }}{% endblock %}
+{% block content %}
+<div class="topbar">
+  <a href="/collection/{{ collection }}" style="color:var(--muted);font-size:13px">← {{ collection|capitalize }}</a>
+  <h2 style="margin-left:4px;flex:1">{{ filename|replace('_',' ')|replace('-',' ')|replace('.txt','')|replace('.md','') }}</h2>
+  <button class="btn btn-danger" style="font-size:12px;padding:6px 12px" onclick="deleteThisDoc()">🗑 Delete</button>
+</div>
+<div class="content">
+{% if meta %}
+<div class="card" style="background:var(--bg);margin-bottom:12px">
+  <div style="font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:14px">
+    {% if meta.source_type %}<span>📂 {{ meta.source_type }}</span>{% endif %}
+    {% if meta.language %}<span>🗣️ {{ meta.language }}</span>{% endif %}
+    {% if meta.saved_at %}<span>📅 {{ meta.saved_at.split('T')[0] }}</span>{% endif %}
+    {% if meta.source_url %}<a href="{{ meta.source_url }}" target="_blank">🔗 Open original source</a>{% endif %}
+  </div>
+</div>
+{% endif %}
+<div class="card"><pre>{{ text }}</pre></div>
+</div>
+<script>
+async function deleteThisDoc() {
+  if (!confirm("Delete this document permanently? This cannot be undone.")) return;
+  const resp = await fetch("/api/delete_doc", {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({collection: "{{ collection }}", filename: "{{ filename }}"}),
+  });
+  const data = await resp.json();
+  if (data.success) window.location.href = "/collection/{{ collection }}";
+  else alert("Delete failed: " + (data.error || "unknown error"));
+}
+</script>
+{% endblock %}

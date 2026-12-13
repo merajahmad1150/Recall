@@ -1,0 +1,137 @@
+{% extends "base.html" %}{% block title %}WhatsApp Import{% endblock %}
+{% block content %}
+<div class="topbar"><h2>💚 WhatsApp Chat Import</h2></div>
+<div class="content">
+
+<div class="card">
+  <p style="color:var(--muted);font-size:13px;line-height:1.7;margin-bottom:14px">
+    Every <strong style="color:var(--text)">dated message</strong> in the chat is saved as its <strong style="color:var(--text)">own separate entry</strong>
+    (date, time, sender and a category guess at the top), so hadith, poetry, kalaam, notes and rules never mix.
+    Use the <strong style="color:var(--text)">.zip</strong> from WhatsApp &rarr; Export chat, or the <strong style="color:var(--text)">.txt</strong> / <strong style="color:var(--text)">.html</strong> file itself.
+    Nothing is saved until you press <em>Import</em>.
+  </p>
+  <div class="form-group"><label>Exported chat file (.zip, .txt or .html)</label>
+    <input type="file" id="wa-file" accept=".zip,.txt,.html,.htm" style="padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:7px;width:100%;color:var(--text)">
+  </div>
+  <button class="btn btn-primary" id="wa-read-btn" onclick="waRead()">🔎 Read &amp; preview</button>
+  <span id="wa-read-status" style="margin-left:10px;font-size:12px;color:var(--muted)"></span>
+</div>
+
+<div class="card" id="wa-step2" style="display:none">
+  <h3 style="margin-bottom:10px">Preview</h3>
+  <div id="wa-preview" style="font-size:13px;line-height:1.8;margin-bottom:14px"></div>
+
+  <div class="form-group"><label>Chat name (used in each entry's header and file names)</label>
+    <input type="text" id="wa-chat-name" placeholder="e.g. Purpose Group">
+  </div>
+  <div class="form-group"><label>Where to store the entries</label>
+    <select id="wa-collection">
+      {% for col in collections %}<option value="{{ col }}">{{ col|capitalize }}</option>{% endfor %}
+      <option value="__new__">➕ New collection (type a name below)…</option>
+      <option value="__auto__">🧭 Auto-sort by category guess (quran / hadith / poetry / notes)</option>
+    </select>
+  </div>
+  <div class="form-group" id="wa-new-col-box" style="display:none"><label>New collection name</label>
+    <input type="text" id="wa-new-col" placeholder="e.g. whatsapp_purpose_group">
+  </div>
+  <p style="color:var(--muted);font-size:12px;margin:-4px 0 14px">
+    Safest choice: one collection of your own. The category is only a <em>guess</em> written inside each entry;
+    "Auto-sort" files each entry by that guess, so a wrong guess puts an entry in the wrong folder (it is still searchable everywhere).
+  </p>
+
+  <div class="form-group" id="wa-attach-box">
+    <label style="text-transform:none;font-size:13px;color:var(--text)"><input type="checkbox" id="wa-ocr"> Read the text inside attached <span id="wa-img-count">0</span> image(s) (needs the Gemini key; slow; added to the same entry)</label>
+    <label style="text-transform:none;font-size:13px;color:var(--text);margin-top:6px"><input type="checkbox" id="wa-pdf"> Also add the <span id="wa-pdf-count">0</span> attached PDF(s) as documents</label>
+  </div>
+
+  <button class="btn btn-primary" id="wa-import-btn" onclick="waImport()">💾 Import as separate entries</button>
+  <a href="/whatsapp" class="btn btn-muted" style="margin-left:8px">Start over</a>
+  <div id="wa-result" style="margin-top:14px;font-size:13px;line-height:1.8"></div>
+</div>
+
+</div>
+
+<script>
+let waToken = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+$("wa-collection").addEventListener("change", () => {
+  $("wa-new-col-box").style.display = $("wa-collection").value === "__new__" ? "block" : "none";
+});
+
+async function waRead() {
+  const f = $("wa-file").files[0];
+  if (!f) { $("wa-read-status").textContent = "Choose a file first."; return; }
+  $("wa-read-btn").disabled = true;
+  $("wa-read-status").textContent = "Reading… (a zip with many pictures can take a moment)";
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    const r = await fetch("/api/whatsapp_preview", {method: "POST", body: fd});
+    const d = await r.json();
+    if (!d.success) { $("wa-read-status").textContent = "⚠️ " + d.error; return; }
+    waToken = d.token;
+    const p = d.preview;
+    const cats = Object.entries(p.categories).sort((a,b) => b[1]-a[1])
+      .map(([k,v]) => `<li>${esc(k)}: <strong>${v}</strong></li>`).join("");
+    $("wa-preview").innerHTML =
+      `<strong>${p.entries}</strong> separate entries from <strong>${p.distinct_dates}</strong> different dates (${esc(p.first)} → ${esc(p.last)}).<br>` +
+      `Left out: ${p.skipped.system} WhatsApp notices, ${p.skipped.media_only + p.skipped.empty} media-only lines. ` +
+      `Longest single entry: ${p.longest_chars.toLocaleString()} characters.<br>` +
+      `Date order read as: <em>${esc(p.date_format)}</em>.<br>` +
+      `Category guess for each entry (a guess, not a verified label):<ul style="margin:6px 0 0 20px">${cats}</ul>`;
+    $("wa-chat-name").value = d.chat_name;
+    $("wa-img-count").textContent = p.attached_images;
+    $("wa-pdf-count").textContent = p.attached_pdfs;
+    $("wa-step2").style.display = "block";
+    $("wa-read-status").textContent = "✓ Read. Check the numbers, then import.";
+  } catch (e) {
+    $("wa-read-status").textContent = "⚠️ Network error: " + e;
+  } finally { $("wa-read-btn").disabled = false; }
+}
+
+async function waImport() {
+  let col = $("wa-collection").value, auto = false;
+  if (col === "__auto__") { auto = true; col = ""; }
+  if (col === "__new__") { col = $("wa-new-col").value.trim(); if (!col) { $("wa-result").textContent = "Type a name for the new collection."; return; } }
+  $("wa-import-btn").disabled = true;
+  $("wa-result").textContent = "Saving entries…";
+  try {
+    const r = await fetch("/api/whatsapp_import", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({token: waToken, chat_name: $("wa-chat-name").value, collection: col, auto_sort: auto,
+                            ocr_images: $("wa-ocr").checked, import_pdfs: $("wa-pdf").checked})});
+    const d = await r.json();
+    if (!d.success) { $("wa-result").textContent = "⚠️ " + d.error; $("wa-import-btn").disabled = false; return; }
+    const where = Object.entries(d.by_collection).map(([k,v]) => `${esc(k)}: ${v}`).join(", ");
+    let html = `✅ Saved <strong>${d.written}</strong> separate entries (${where}).`;
+    if (d.attachment_only_skipped) html += `<br>ℹ️ ${d.attachment_only_skipped} message(s) that were only a picture/file (no text) were not saved as entries.`;
+    if (d.failed.length) html += `<br>⚠️ ${d.failed.length} could not be saved — details are in the log.`;
+    if (d.pdfs_imported.length) html += `<br>📄 ${d.pdfs_imported.length} PDF(s) added.`;
+    if (d.pdfs_missing.length) html += `<br>⚠️ PDF(s) named in the chat but missing from the zip: ${d.pdfs_missing.map(esc).join(", ")}`;
+    $("wa-result").innerHTML = html + `<div id="wa-job" style="margin-top:8px;color:var(--muted)"></div>`;
+    pollJob(d.job_id);
+  } catch (e) {
+    $("wa-result").textContent = "⚠️ Network error: " + e;
+    $("wa-import-btn").disabled = false;
+  }
+}
+
+async function pollJob(jobId) {
+  try {
+    const r = await fetch("/api/whatsapp_status/" + jobId);
+    const j = await r.json();
+    let t = "";
+    if (j.stage === "ocr") t = `🖼️ Reading attached images: ${j.images_done}/${j.images_total}…`;
+    else if (j.stage === "indexing") t = "🧠 Making the new entries searchable (this can take a few minutes on a slow PC; chat may be slow until it finishes)…";
+    else if (j.stage === "queued") t = "Starting…";
+    if (j.finished) {
+      t = `✅ Finished. Searchable now${j.indexed_seconds != null ? ` (indexing took ${j.indexed_seconds}s)` : ""}.`;
+      if (j.images_total) t += ` Images with text: ${j.images_with_text}/${j.images_total}${j.images_failed ? `, failed: ${j.images_failed}` : ""}.`;
+      if (j.note) t += ` ⚠️ ${esc(j.note)}`;
+    }
+    $("wa-job").innerHTML = t;
+    if (!j.finished) setTimeout(() => pollJob(jobId), 2500);
+  } catch (e) { setTimeout(() => pollJob(jobId), 5000); }
+}
+</script>
+{% endblock %}

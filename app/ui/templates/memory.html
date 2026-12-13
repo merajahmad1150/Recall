@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% block title %}Memory{% endblock %}
+{% block content %}
+<div class="topbar"><h2>🧠 Memory</h2></div>
+<div class="content">
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+{% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
+<p style="color:var(--muted);font-size:13px;margin-bottom:20px">
+  Saved permanently to disk. Say <strong>"memorize this: ..."</strong> or <strong>"remember that..."</strong> anytime in chat.
+</p>
+<div class="card">
+  <h3 style="margin-bottom:14px">Rules & Instructions</h3>
+  {% if mem.rules %}
+  <ul class="doc-list" style="margin-bottom:16px">
+    {% for rule in mem.rules %}
+    <li style="display:flex;align-items:center;justify-content:space-between;">
+      <span>{{ rule.text if rule is mapping else rule }}
+        {% if rule is mapping and rule.saved_at %}<span style="color:var(--muted);font-size:11px;margin-left:8px">{{ rule.saved_at }}</span>{% endif %}
+      </span>
+      <form method="post" style="display:inline">
+        <input type="hidden" name="action" value="delete_rule">
+        <input type="hidden" name="index" value="{{ loop.index0 }}">
+        <button type="submit" class="btn btn-danger" style="padding:2px 8px;font-size:11px">Delete</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p style="color:var(--muted);font-size:13px;margin-bottom:14px">No rules yet.</p>{% endif %}
+  <form method="post" style="display:flex;gap:8px">
+    <input type="hidden" name="action" value="add_rule">
+    <input type="text" name="rule" placeholder='e.g. "Always reply in Roman Urdu"' style="flex:1">
+    <button type="submit" class="btn btn-primary">Add</button>
+  </form>
+</div>
+<div class="card">
+  <h3 style="margin-bottom:14px">Stored Facts</h3>
+  {% if mem.facts %}
+  <table style="width:100%;font-size:13px;border-collapse:collapse;margin-bottom:14px">
+    {% for k,v in mem.facts.items() %}
+    <tr style="border-bottom:1px solid var(--border)"><td style="padding:7px 0;color:var(--muted);width:35%">{{ k }}</td><td style="padding:7px 0">{{ v }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p style="color:var(--muted);font-size:13px;margin-bottom:14px">No facts yet.</p>{% endif %}
+  <form method="post" style="display:flex;gap:8px;flex-wrap:wrap">
+    <input type="hidden" name="action" value="add_fact">
+    <input type="text" name="fact_key"   placeholder="Key (e.g. name)"   style="flex:1;min-width:120px">
+    <input type="text" name="fact_value" placeholder="Value" style="flex:2;min-width:160px">
+    <button type="submit" class="btn btn-primary">Add</button>
+  </form>
+</div>
+<form method="post" style="margin-top:8px" onsubmit="return confirm('Clear ALL memory?')">
+  <input type="hidden" name="action" value="clear_all">
+  <button type="submit" class="btn btn-danger">🗑 Clear All Memory</button>
+</form>
+</div>
+{% endblock %}

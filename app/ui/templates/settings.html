@@ -1,0 +1,420 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block head %}
+<style>
+/* Custom switch -- much more visible than a tiny native checkbox */
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0}
+.switch-row:not(:last-child){border-bottom:1px solid var(--border)}
+.switch-label{font-size:14px;font-weight:600}
+.switch-desc{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.5}
+.switch{position:relative;display:inline-block;width:52px;height:28px;flex-shrink:0}
+.switch input{opacity:0;width:0;height:0}
+.switch-slider{position:absolute;cursor:pointer;inset:0;background:var(--border);border-radius:28px;transition:.2s}
+.switch-slider:before{position:absolute;content:"";height:22px;width:22px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked + .switch-slider{background:var(--green)}
+.switch input:checked + .switch-slider:before{transform:translateX(24px)}
+.switch-state{font-size:11px;font-weight:700;text-transform:uppercase;padding:2px 8px;border-radius:10px;flex-shrink:0}
+.switch-state.on{background:var(--green);color:#0d1117}
+.switch-state.off{background:var(--muted);color:#0d1117}
+</style>
+{% endblock %}
+{% block content %}
+<div class="topbar"><h2>⚙️ Settings</h2></div>
+<div class="content">
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+{% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
+
+<div class="card">
+  <h3 style="margin-bottom:4px">AI Provider (Chat)</h3>
+  <p style="color:var(--muted);font-size:13px;margin-bottom:16px">
+    <strong>Groq</strong> and <strong>Google Gemini</strong> both have solid free tiers.
+    Groq: <a href="https://console.groq.com" target="_blank">console.groq.com</a>.
+    Gemini: <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>.
+    This is the model used for everyday chat. OCR/translation/transliteration use a
+    separate dedicated Gemini key below, regardless of what you pick here.
+  </p>
+  <form method="post" id="ai-form">
+    <input type="hidden" name="action" value="save_ai">
+    <div class="form-group">
+      <label>Provider</label>
+      <select name="provider" id="provider-select">
+        <option value="groq"      {% if ai_cfg.provider=='groq'      %}selected{% endif %}>Groq (FREE — fast)</option>
+        <option value="gemini"    {% if ai_cfg.provider=='gemini'    %}selected{% endif %}>Google Gemini (FREE tier)</option>
+        <option value="anthropic" {% if ai_cfg.provider=='anthropic' %}selected{% endif %}>Anthropic Claude (Paid)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>API Key</label>
+      <input type="password" name="api_key" id="api-key-input" value="{{ ai_cfg.api_key or '' }}" autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label>Model <button type="button" class="btn btn-muted" style="font-size:11px;padding:4px 10px;margin-left:8px" onclick="refreshModels()">🔄 Refresh available models</button></label>
+      <select name="model" id="model-select">
+        {% if ai_cfg.model %}<option value="{{ ai_cfg.model }}" selected>{{ ai_cfg.model }} (current)</option>{% endif %}
+        <optgroup label="Groq Models (common)">
+          <option value="llama-3.1-8b-instant">llama-3.1-8b-instant (Fast)</option>
+          <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile (Smarter, slower)</option>
+        </optgroup>
+        <optgroup label="Gemini Models">
+          <option value="">-- click "Refresh available models" above after entering your key --</option>
+        </optgroup>
+        <optgroup label="Anthropic Models">
+          <option value="claude-haiku-4-5-20251001">Claude Haiku (Fast, cheap)</option>
+          <option value="claude-sonnet-4-6">Claude Sonnet (Smarter)</option>
+        </optgroup>
+      </select>
+      <p id="refresh-status" style="font-size:12px;color:var(--muted);margin-top:6px"></p>
+      <p style="font-size:11px;color:var(--muted);margin-top:4px">
+        Use "Refresh available models" if you ever see a "model not found" (400/404) error --
+        this queries the provider directly. Google renames/retires Gemini model names fairly
+        often, so for Gemini specifically it's worth refreshing whenever something stops working.
+        Remember: refreshing only updates this list -- click "Save AI Settings" afterward to
+        actually start using the newly picked model.
+      </p>
+    </div>
+    <button type="submit" class="btn btn-primary">Save AI Settings</button>
+  </form>
+</div>
+
+<div class="card" style="margin-top:16px" id="gemini-keys-card">
+  <h3 style="margin-bottom:4px">🔑 Gemini API keys (up to 8, one model each)</h3>
+  <p style="color:var(--muted);font-size:13px;margin-bottom:14px;line-height:1.6">
+    Add keys made with different Google accounts (free keys: <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>).
+    When a key reaches its limit, Recall switches to the next one by itself and carries on, with no error and no waiting.
+    Pick the model for each key separately. These keys are used for OCR, translation, punctuation and (if you chose Gemini as
+    the main provider above) for chat. A key you added earlier is shown here too, and nothing needs retyping.
+  </p>
+  <div id="gk-rows"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0">
+    <button type="button" class="btn btn-muted" onclick="gkAdd()">➕ Add another key</button>
+    <button type="button" class="btn btn-primary" onclick="gkSave()">💾 Save keys</button>
+    <button type="button" class="btn btn-muted" onclick="gkClear()" title="Forget the 'resting until' times and try every key again now">⟳ Try all keys again now</button>
+    <span id="gk-status" style="font-size:12px;color:var(--muted)"></span>
+  </div>
+  <div class="form-group" style="max-width:420px;margin:0">
+    <label>How to use the keys</label>
+    <select id="gk-rotation">
+      <option value="sequential">One after another (first key until its limit, then the next)</option>
+      <option value="spread">Spread evenly (faster; every key shares the work)</option>
+    </select>
+  </div>
+  <p style="color:var(--muted);font-size:12px;line-height:1.6;margin-top:12px">
+    "Resting" means that key reached a limit and Recall will use it again after the time shown (a per-minute limit
+    ends in about a minute; a daily limit ends at midnight Pacific time). The same key can be listed twice with two
+    different models, because Google counts the free limit per model. Keys are never shown in full on this page.
+  </p>
+</div>
+<script>
+let gkRows = [];
+const gkEsc = (s) => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+async function gkLoad() {
+  try {
+    const r = await fetch("/api/gemini_keys"); const d = await r.json();
+    gkRows = (d.slots || []).map(s => Object.assign({models: [], typed: ""}, s));
+    document.getElementById("gk-rotation").value = d.rotation || "sequential";
+    if (!gkRows.length) gkAdd(true);
+    gkRender();
+  } catch (e) { document.getElementById("gk-status").textContent = "⚠️ Could not load keys: " + e; }
+}
+function gkAdd(silent) {
+  if (gkRows.length >= 8) { alert("Up to 8 keys."); return; }
+  gkRows.push({id: "", label: "Key " + (gkRows.length + 1), key_hint: "", typed: "", model: "", models: [], enabled: true, use_ocr: true, use_chat: true, status: "new"});
+  if (!silent) gkRender();
+}
+function gkRemove(i) { gkRows.splice(i, 1); gkRender(); }
+function gkRender() {
+  const box = document.getElementById("gk-rows");
+  box.innerHTML = gkRows.map((r, i) => {
+    const badge = {ready: "#3fb950", resting: "#f0b93e", rejected: "#f77884", off: "#8b949e", new: "#58a6ff"}[r.status] || "#8b949e";
+    const label = {ready: "ready", resting: "resting until " + r.rest_until + (r.rest_reason ? " (" + r.rest_reason + ")" : ""), rejected: "rejected by Google", off: "switched off", new: "new"}[r.status] || r.status;
+    const opts = (r.models.length ? r.models : (r.model ? [r.model] : [])).map(m => `<option ${m === r.model ? "selected" : ""}>${gkEsc(m)}</option>`).join("") || '<option value="">-- press "Load models" --</option>';
+    return `<div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <input type="text" value="${gkEsc(r.label)}" oninput="gkRows[${i}].label=this.value" style="max-width:170px" placeholder="Name (e.g. Account 2)">
+        <span style="font-size:12px;color:${badge}">● ${gkEsc(label)}</span>
+        <span style="font-size:11px;color:var(--muted)">${r.ok_calls ? r.ok_calls + " calls OK" : ""}${r.limit_hits ? ", limit hit " + r.limit_hits + "x" : ""}</span>
+        <button type="button" class="btn btn-muted" style="margin-left:auto;font-size:11px;padding:4px 10px" onclick="gkRemove(${i})">🗑 Remove</button>
+      </div>
+      ${r.error ? `<div style="font-size:12px;color:#f77884;margin-bottom:6px">${gkEsc(r.error)}</div>` : ""}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">
+        <div><label style="font-size:11px">API key ${r.key_hint ? "(saved: " + gkEsc(r.key_hint) + " — leave empty to keep)" : ""}</label>
+          <input type="password" autocomplete="off" value="${gkEsc(r.typed)}" oninput="gkRows[${i}].typed=this.value" placeholder="${r.key_hint ? "keep saved key" : "paste the key here"}"></div>
+        <div><label style="font-size:11px">Model <button type="button" class="btn btn-muted" style="font-size:11px;padding:2px 8px;margin-left:6px" onclick="gkModels(${i})">🔄 Load models</button></label>
+          <select onchange="gkRows[${i}].model=this.value">${opts}</select></div>
+      </div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13px">
+        <label style="text-transform:none"><input type="checkbox" ${r.enabled ? "checked" : ""} onchange="gkRows[${i}].enabled=this.checked"> On</label>
+        <label style="text-transform:none"><input type="checkbox" ${r.use_ocr ? "checked" : ""} onchange="gkRows[${i}].use_ocr=this.checked"> Use for OCR / translation</label>
+        <label style="text-transform:none"><input type="checkbox" ${r.use_chat ? "checked" : ""} onchange="gkRows[${i}].use_chat=this.checked"> Use for chat</label>
+        <button type="button" class="btn btn-muted" style="font-size:11px;padding:4px 10px" onclick="gkTest(${i})">✔ Test this key</button>
+        <span id="gk-test-${i}" style="font-size:12px;color:var(--muted)"></span>
+      </div></div>`;
+  }).join("");
+}
+async function gkModels(i) {
+  const r = gkRows[i], st = document.getElementById("gk-status");
+  st.textContent = "Loading models…";
+  const res = await fetch("/api/gemini_models", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id: r.id, api_key: r.typed})});
+  const d = await res.json();
+  if (!d.success) { st.textContent = "⚠️ " + (d.error || "failed"); return; }
+  r.models = d.models;
+  if (!r.model || !d.models.includes(r.model)) r.model = d.models.find(m => /flash/.test(m) && !/(preview|exp|lite|thinking|image|tts)/.test(m)) || d.models[0] || "";
+  st.textContent = `✓ ${d.models.length} models for this key. Pick one, then Save.`;
+  gkRender();
+}
+async function gkTest(i) {
+  const r = gkRows[i], out = document.getElementById("gk-test-" + i);
+  out.textContent = "Testing…";
+  const res = await fetch("/api/gemini_test", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id: r.id, api_key: r.typed, model: r.model})});
+  const d = await res.json();
+  out.textContent = d.success ? "✓ " + d.message : "⚠️ " + d.error;
+  out.style.color = d.success ? "#3fb950" : "#f0b93e";
+}
+async function gkSave() {
+  const st = document.getElementById("gk-status");
+  const slots = gkRows.map(r => ({id: r.id, label: r.label, api_key: r.typed, model: r.model, enabled: r.enabled, use_ocr: r.use_ocr, use_chat: r.use_chat}));
+  const res = await fetch("/api/gemini_keys", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rotation: document.getElementById("gk-rotation").value, slots})});
+  const d = await res.json();
+  gkRows = (d.slots || []).map(s => Object.assign({models: [], typed: ""}, s));
+  gkRender();
+  st.textContent = d.success ? `✓ Saved ${d.saved} key(s).` + (d.warnings && d.warnings.length ? " ⚠️ " + d.warnings.join(" ") : "") : "⚠️ Could not save";
+}
+async function gkClear() {
+  const res = await fetch("/api/gemini_clear_cooldowns", {method: "POST"}); const d = await res.json();
+  gkRows = (d.slots || []).map(s => Object.assign({models: [], typed: ""}, s)); gkRender();
+  document.getElementById("gk-status").textContent = "✓ All keys will be tried again.";
+}
+gkLoad();
+setInterval(async () => { if (!document.hidden && !gkRows.some(r => r.typed)) { try { const r = await fetch("/api/gemini_keys"); const d = await r.json(); (d.slots || []).forEach(n => { const o = gkRows.find(x => x.id === n.id); if (o) { o.status = n.status; o.rest_until = n.rest_until; o.rest_reason = n.rest_reason; o.ok_calls = n.ok_calls; o.limit_hits = n.limit_hits; } }); gkRender(); } catch (e) {} } }, 30000);
+</script>
+
+<div class="card" style="margin-top:16px">
+  <h3 style="margin-bottom:4px">Behavior</h3>
+  <div class="switch-row">
+    <div>
+      <div class="switch-label">⚡ Answer confident lookups directly, without AI</div>
+      <div class="switch-desc">
+        For a specific quote/poem/image/file Recall is confident about, skip the AI entirely and
+        return the exact original text or file — instant, free, and impossible to mistranslate or
+        shorten. Questions that need reasoning still use AI as normal.
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="switch-state {{ 'on' if direct_mode_enabled else 'off' }}" id="direct-mode-state">{{ 'ON' if direct_mode_enabled else 'OFF' }}</span>
+      <label class="switch">
+        <input type="checkbox" id="direct-mode-toggle" {% if direct_mode_enabled %}checked{% endif %} onchange="toggleSetting('toggle_direct_mode', 'direct_mode_enabled', this.checked, 'direct-mode-state')">
+        <span class="switch-slider"></span>
+      </label>
+    </div>
+  </div>
+  <div class="switch-row">
+    <div>
+      <div class="switch-label">✍️ AI punctuation & accuracy pass on transcripts</div>
+      <div class="switch-desc">
+        After Whisper transcribes a video/audio file, sends the text to your configured AI
+        model (Groq/Gemini/Anthropic) to correct commas, full stops, question/exclamation
+        marks, and quotation marks — for Urdu, Hindi, English, or any other language.
+        Never changes the actual words; a built-in sanity check discards the AI's output and
+        keeps the original transcript if the result looks suspiciously different in length.
+        Requires an AI key above. Slower ingestion, but more accurate punctuation.
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="switch-state {{ 'on' if ai_punctuation_enabled else 'off' }}" id="ai-punct-state">{{ 'ON' if ai_punctuation_enabled else 'OFF' }}</span>
+      <label class="switch">
+        <input type="checkbox" id="ai-punct-toggle" {% if ai_punctuation_enabled %}checked{% endif %} onchange="toggleSetting('toggle_ai_punctuation', 'ai_punctuation_enabled', this.checked, 'ai-punct-state')">
+        <span class="switch-slider"></span>
+      </label>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h3 style="margin-bottom:8px">👤 Accounts</h3>
+  <p style="color:var(--muted);font-size:13px;line-height:1.7;margin-bottom:12px">
+    Signed in as <strong style="color:var(--text)">{{ current_username }}</strong>. Each account only ever
+    sees its own chats -- sharing your Recall link no longer means someone else sees yours. Anyone you share
+    it with can create their own account from the login page.
+  </p>
+  {% if other_usernames %}
+  <p style="color:var(--muted);font-size:12px;margin-bottom:12px">Other accounts on this Recall: {{ other_usernames|join(", ") }}</p>
+  {% endif %}
+  <a href="/setup" class="btn btn-muted" style="font-size:12px">+ Create another account</a>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h3 style="margin-bottom:8px">🧠 Learning From Corrections</h3>
+  <p style="color:var(--muted);font-size:13px;line-height:1.7;margin-bottom:12px">
+    Whenever you correct something Recall got wrong in chat (saying things like "that's
+    wrong, it's actually X"), it remembers the correction and avoids repeating that
+    mistake in future conversations -- automatically, no action needed.
+    <strong style="color:var(--text)">{{ corrections_count }}</strong> correction(s) learned so far.
+  </p>
+  <form method="post">
+    <input type="hidden" name="action" value="analyze_corrections">
+    <button type="submit" class="btn btn-muted">🔍 Analyze my past chats for corrections</button>
+  </form>
+  <p style="color:var(--muted);font-size:12px;margin-top:10px">
+    One-time catch-up: scans every chat you've had for corrections that happened before this
+    feature existed (or were simply missed). Safe to run more than once.
+  </p>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h3 style="margin-bottom:8px">💾 Your Data Is Always Safe</h3>
+  <p style="color:var(--muted);font-size:13px;line-height:1.7">
+    Everything — chats, memory, documents, vault, collections, images — is saved permanently in this
+    folder. Changing your AI model or password here <strong style="color:var(--text)">never deletes anything</strong>.
+  </p>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h3 style="margin-bottom:10px">Search & Media Status</h3>
+  <div style="font-size:13px;line-height:2" id="dep-status">
+    <div>⏳ Checking...</div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h3 style="margin-bottom:10px">🔑 Passwords</h3>
+  <div style="margin-bottom:20px">
+    <h4 style="font-size:13px;margin-bottom:10px;color:var(--muted);text-transform:uppercase">Your Account Password ({{ current_username }})</h4>
+    <form method="post">
+      <input type="hidden" name="action" value="change_password">
+      <div class="form-group"><label>New Password</label><input type="password" name="new_password"></div>
+      <div class="form-group"><label>Confirm</label><input type="password" name="confirm_password"></div>
+      <button type="submit" class="btn btn-primary">Update Password</button>
+    </form>
+  </div>
+  <div>
+    <h4 style="font-size:13px;margin-bottom:10px;color:var(--muted);text-transform:uppercase">Vault Password</h4>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input type="password" id="vault-old-pw" placeholder="Current vault password" style="flex:1;min-width:150px">
+      <input type="password" id="vault-new-pw" placeholder="New vault password" style="flex:1;min-width:150px">
+      <button type="button" class="btn btn-primary" onclick="changeVaultPassword()">Change</button>
+    </div>
+    <p id="vault-pw-status" style="font-size:12px;margin-top:6px"></p>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h3 style="margin-bottom:6px">✨ OCR: files already read by Gemini</h3>
+  <p style="color:var(--muted);font-size:13px;margin-bottom:12px">
+    When you upload something that Gemini OCR has already read (even under another file name),
+    Recall can ask you each time, always skip it, or always read it again.
+  </p>
+  <select id="ocr-dup-choice" style="max-width:340px" onchange="saveOcrChoice()">
+    <option value="ask">Ask me every time</option>
+    <option value="skip">Always skip (don't read it again)</option>
+    <option value="redo">Always read it again (re-OCR)</option>
+  </select>
+  <span id="ocr-dup-status" style="font-size:12px;color:var(--muted);margin-left:10px"></span>
+</div>
+<script>
+(async function () {
+  try {
+    const r = await fetch("/api/ocr_pref"); const d = await r.json();
+    document.getElementById("ocr-dup-choice").value = d.choice || "ask";
+  } catch (e) {}
+})();
+async function saveOcrChoice() {
+  const v = document.getElementById("ocr-dup-choice").value;
+  const st = document.getElementById("ocr-dup-status");
+  try {
+    await fetch("/api/ocr_pref", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({choice: v})});
+    st.textContent = "✓ Saved";
+  } catch (e) { st.textContent = "⚠️ Could not save"; }
+}
+</script>
+
+<div class="card" style="margin-top:16px">
+  <h3 style="margin-bottom:10px">Backup & Data</h3>
+  <a href="/api/backup_download" class="btn btn-primary">⬇️ Download Full Backup</a>
+  <span style="color:var(--muted);font-size:12px;margin-left:10px">Documents, memory, chats. API key excluded for safety.</span>
+</div>
+
+</div>
+<script>
+// Fetch dependency status AFTER the page is already rendered, so a slow
+// first-time library check never delays the page itself appearing.
+async function loadDependencyStatus() {
+  const el = document.getElementById("dep-status");
+  try {
+    const resp = await fetch("/api/dependency_status");
+    const deps = await resp.json();
+    const rows = [
+      ["yt_dlp", "yt-dlp (links + playlists)"],
+      ["ffmpeg", "ffmpeg (audio extraction)"],
+      ["whisper", "faster-whisper large-v3 (Urdu-tuned transcription)"],
+      ["gdown", "gdown (Google Drive)"],
+      ["semantic_search", "semantic search (conceptual/paraphrased questions)"],
+      ["reranker", "precision reranker (extra accuracy pass)"],
+      ["deep_search_fuzzy", "deep search fuzzy matching (OCR-tolerant exact quote finder)"],
+    ];
+    el.innerHTML = rows.map(([key, label]) => {
+      const ok = deps[key];
+      const color = ok ? "var(--green)" : "var(--red)";
+      return `<div><span style="color:${color}">●</span> ${label}</div>`;
+    }).join("");
+  } catch (e) {
+    el.innerHTML = `<div style="color:var(--red)">Could not check status.</div>`;
+  }
+}
+loadDependencyStatus();
+
+async function toggleSetting(action, fieldName, isChecked, stateElId) {
+  const formData = new FormData();
+  formData.append("action", action);
+  if (isChecked) formData.append(fieldName, "on");
+  await fetch("/settings", {method: "POST", body: formData});
+  const stateEl = document.getElementById(stateElId);
+  stateEl.textContent = isChecked ? "ON" : "OFF";
+  stateEl.className = "switch-state " + (isChecked ? "on" : "off");
+}
+
+async function _fetchModelsFor(provider, apiKey, statusEl, selectEl) {
+  if (!apiKey) { statusEl.textContent = "Enter an API key first."; return; }
+  statusEl.textContent = "Fetching current models from " + provider + "...";
+  try {
+    const resp = await fetch("/api/fetch_models", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({provider, api_key: apiKey}),
+    });
+    const data = await resp.json();
+    if (data.success) {
+      selectEl.innerHTML = data.models.map(m => `<option value="${m}">${m}</option>`).join("");
+      if (data.models.length) selectEl.value = data.models[0];
+      statusEl.textContent = `✓ Found ${data.models.length} current model(s) — now click "Save" below to actually use one (refreshing the list alone doesn't save it).`;
+    } else {
+      statusEl.textContent = "⚠️ " + data.error;
+    }
+  } catch (e) {
+    statusEl.textContent = "⚠️ Could not reach provider.";
+  }
+}
+
+function refreshModels() {
+  const provider = document.getElementById("provider-select").value;
+  const apiKey = document.getElementById("api-key-input").value.trim();
+  _fetchModelsFor(provider, apiKey, document.getElementById("refresh-status"), document.getElementById("model-select"));
+}
+
+async function changeVaultPassword() {
+  const oldPw = document.getElementById("vault-old-pw").value;
+  const newPw = document.getElementById("vault-new-pw").value;
+  const statusEl = document.getElementById("vault-pw-status");
+  if (!oldPw || !newPw) { statusEl.textContent = "Fill in both fields."; return; }
+  const resp = await fetch("/api/change_vault_password", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({old_password: oldPw, new_password: newPw}),
+  });
+  const data = await resp.json();
+  statusEl.style.color = data.success ? "var(--green)" : "var(--red)";
+  statusEl.textContent = data.success ? "✓ Vault password changed." : "⚠️ " + data.error;
+  if (data.success) {
+    document.getElementById("vault-old-pw").value = "";
+    document.getElementById("vault-new-pw").value = "";
+  }
+}
+</script>
+{% endblock %}

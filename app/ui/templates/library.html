@@ -1,0 +1,169 @@
+{% extends "base.html" %}{% block title %}Library{% endblock %}
+{% block head %}
+<style>
+.lib-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.lib-bar select,.lib-bar input{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:14px}
+.lib-bar input.grow{flex:1;min-width:150px}
+.btn-g{border:none;color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px}
+.g1{background:linear-gradient(135deg,#58a6ff,#a371f7)}.g2{background:linear-gradient(135deg,#3fb950,#2ea6a0)}
+.g3{background:linear-gradient(135deg,#f0883e,#f778ba)}.g4{background:linear-gradient(135deg,#d29922,#f85149)}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px}
+.panel h3{margin:0 0 8px;font-size:15px}
+.stat{display:inline-block;margin:2px 10px 2px 0;font-size:13px;color:var(--muted)}.stat b{color:var(--text)}
+table.lib{width:100%;border-collapse:collapse;font-size:13px}
+table.lib th,table.lib td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}
+table.lib th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--bg,#0d1117)}
+.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
+.t-urdu{background:#a371f733;color:#c9a7ff}.t-arabic{background:#3fb95033;color:#7ee787}.t-hindi{background:#f0883e33;color:#ffb27a}
+.t-latin{background:#58a6ff33;color:#8cc4ff}.t-mixed{background:#d2992233;color:#e8c36a}.t-none{background:#8b949e33;color:#8b949e}
+.r-gemini{color:#3fb950}.r-rule{color:#d29922}.r-pending{color:#58a6ff}.r-none{color:var(--muted)}
+td input.au{width:100%;min-width:130px;background:var(--bg,#0d1117);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px}
+td input.au.saved{border-color:#3fb950}
+.scroll{overflow-x:auto}
+.mini{background:none;border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:11px}
+.mini:hover{color:var(--text);border-color:var(--accent)}
+#viewer{display:none;position:fixed;inset:5%;background:var(--card);border:1px solid var(--accent);border-radius:12px;padding:14px;z-index:50;overflow:auto;white-space:pre-wrap}
+.rec-item{font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--border)}
+</style>
+{% endblock %}
+{% block content %}
+<div class="topbar"><h2>📚 Library</h2></div>
+<div class="content">
+  <div class="panel" id="status-panel"><h3>📦 What Recall has stored</h3><div id="status">Loading…</div></div>
+
+  <div class="panel">
+    <h3>♻️ Bring back older text</h3>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:8px">Looks through every older extraction, backup and replaced text and puts back what is missing. Nothing is deleted or overwritten; text that differs from the current version is added next to it as “… (old text)”.</div>
+    <button class="btn-g g2" onclick="recover(true)">🔍 Check what can be restored</button>
+    <button class="btn-g g1" onclick="recover(false)">♻️ Restore it now</button>
+    <div id="rec-out" style="margin-top:10px"></div>
+  </div>
+
+  <div class="panel">
+    <h3>🔤 Roman Urdu copies</h3>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:8px">Every Urdu / Arabic / Hindi document gets a separate Roman copy (the original text is kept untouched in its own backup folder). Rule-based copies are instant; Gemini improves them in small pieces in the background.</div>
+    <div id="roman-status" style="margin-bottom:8px"></div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">Gemini is used <b>only</b> when you press Start (or switch automatic on), never more than the daily budget below, never on your first key (kept for chat), and only while you are not chatting.</div>
+    <div class="lib-bar">
+      <label style="font-size:13px">Daily request budget <input type="number" id="r-budget" min="0" max="2000" style="width:90px" onchange="romanSettings()"></label>
+      <label style="font-size:13px"><input type="checkbox" id="r-auto" onchange="romanSettings()"> run automatically</label>
+    </div>
+    <button class="btn-g g3" onclick="romanKick()">▶️ Start improving</button>
+    <button class="btn-g g4" onclick="romanStop()">⏹ Stop</button>
+    <button class="btn-g g1" onclick="resync(true)">🔄 Re-index everything</button>
+  </div>
+
+  <div class="panel">
+    <h3>🧠 Learning</h3>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:8px">Recall learns from your 👍 / 👎, from corrections you type in the chat ("no, I meant …"), and from words you teach it. It remembers which documents answered which kind of question and which spellings mean the same. Your documents are never changed by learning.</div>
+    <div id="learn-stats" style="margin-bottom:8px"></div>
+    <div class="lib-bar">
+      <label style="font-size:13px"><input type="checkbox" id="learn-on" onchange="learnToggle()"> learning is ON</label>
+      <button class="btn-g g2" onclick="learnReflect()" title="Asks Gemini for better keywords for your unsatisfied questions (a few requests)">🔁 Learn from my corrections now</button>
+    </div>
+    <div class="lib-bar"><input class="grow" id="t-term" placeholder="When I say …  (e.g. tafseer)"><input class="grow" id="t-alias" placeholder="… also search for  (e.g. quran explanation)"><button class="btn-g g1" onclick="learnTeach()">Teach</button></div>
+    <div id="learn-aliases" class="hint"></div>
+    <div style="font-size:13px;margin-top:8px"><b>Questions Recall could not answer well</b> (what may be missing from the library):</div>
+    <div id="learn-gaps" class="hint"></div>
+  </div>
+
+  <div class="panel">
+    <h3>✍️ Authors &amp; documents</h3>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:8px">Type the author once for a book whose pages don't show it — every poem answered from that book will then credit him. Press Enter or click away to save. Tick several rows to give them the same author.</div>
+    <div class="lib-bar">
+      <select id="f-col" onchange="load()"><option value="">All collections</option></select>
+      <input class="grow" id="f-q" placeholder="Filter by title or author…" oninput="render()">
+      <input id="bulk-author" placeholder="Author for ticked rows">
+      <button class="btn-g g1" onclick="bulk()">Apply to ticked</button>
+    </div>
+    <div class="scroll"><table class="lib"><thead><tr><th></th><th>Title</th><th>Collection</th><th>Script</th><th>Roman</th><th>Author</th><th>View</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+</div>
+<div id="viewer"><button class="mini" style="float:right" onclick="document.getElementById('viewer').style.display='none'">✕ close</button><h3 id="v-title"></h3><div id="v-text"></div></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? "" : t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+let DOCS = [];
+async function load() {
+  const col = $("f-col").value;
+  const d = await (await fetch("/api/library/docs?collection=" + encodeURIComponent(col))).json();
+  DOCS = d.docs;
+  const sel = $("f-col"); const cur = sel.value;
+  if (sel.options.length <= 1) d.collections.forEach(c => { const o = document.createElement("option"); o.value = o.textContent = c; sel.appendChild(o); });
+  sel.value = cur; render(); status();
+}
+function render() {
+  const q = $("f-q").value.toLowerCase();
+  $("rows").innerHTML = DOCS.filter(x => !q || (x.title + " " + (x.author || "")).toLowerCase().includes(q)).slice(0, 600).map((x, i) => `
+   <tr><td><input type="checkbox" class="tick" data-c="${esc(x.collection)}" data-f="${esc(x.filename)}"></td>
+   <td>${esc(x.title)}</td><td>${esc(x.collection)}</td>
+   <td><span class="tag t-${esc(x.script || 'none')}">${esc(x.script || '-')}</span></td>
+   <td class="r-${esc(x.roman_status)}">${esc({gemini:'✔ Gemini',rule:'rule-based',pending:'in progress',none:'—'}[x.roman_status] || x.roman_status)}</td>
+   <td><input class="au" value="${esc(x.author || '')}" placeholder="author name" data-c="${esc(x.collection)}" data-f="${esc(x.filename)}"
+        onkeydown="if(event.key==='Enter'){this.blur()}" onchange="saveAuthor(this)"></td>
+   <td><button class="mini" onclick="view('${esc(x.collection)}','${esc(x.filename)}','original')">original</button>
+       ${x.roman_status !== 'none' ? `<button class="mini" onclick="view('${esc(x.collection)}','${esc(x.filename)}','roman')">roman</button>` : ''}</td></tr>`).join("");
+}
+async function saveAuthor(el) {
+  const r = await fetch("/api/library/author", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({collection: el.dataset.c, filename: el.dataset.f, author: el.value})});
+  if ((await r.json()).success) { el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 1200); }
+}
+async function bulk() {
+  const items = [...document.querySelectorAll(".tick:checked")].map(t => ({collection: t.dataset.c, filename: t.dataset.f}));
+  if (!items.length) { alert("Tick at least one row first."); return; }
+  await fetch("/api/library/author", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({items, author: $("bulk-author").value})});
+  load();
+}
+async function view(c, f, which) {
+  const d = await (await fetch(`/api/library/view?collection=${encodeURIComponent(c)}&filename=${encodeURIComponent(f)}&which=${which}`)).json();
+  $("v-title").textContent = (d.title || f) + " — " + which;
+  $("v-text").textContent = d.text + (d.truncated ? "\n\n[… shortened for display]" : "");
+  $("viewer").style.display = "block";
+}
+async function status() {
+  const d = await (await fetch("/api/library/status")).json();
+  const c = d.catalog, r = d.roman;
+  $("status").innerHTML = `<span class="stat">documents <b>${c.docs}</b></span><span class="stat">searchable passages <b>${c.units}</b></span>` +
+    `<span class="stat">meaning search <b>${d.meaning.available ? 'on' : 'off'}</b></span>` +
+    (c.building ? `<span class="stat">⏳ indexing: <b>${esc(c.progress)}</b> (${c.docs_done}/${c.docs_total})</span>` : `<span class="stat">✅ index up to date</span>`);
+  const n = r.counts || {};
+  $("roman-status").innerHTML = `<span class="stat">Gemini-improved <b>${n.gemini || 0}</b></span><span class="stat">rule-based <b>${n.rule || 0}</b></span>` +
+    `<span class="stat">in progress <b>${n.pending || 0}</b></span><span class="stat">Gemini ${r.gemini_ready ? 'ready' : 'not available (add a key in Settings)'}</span>` +
+    `<span class="stat">requests today <b>${r.used_today}/${r.daily_budget}</b></span>` +
+    (r.running ? `<span class="stat">⏳ working on <b>${esc(r.current)}</b></span>` : '<span class="stat">idle</span>') + (r.message ? `<div class="stat">${esc(r.message)}</div>` : '');
+  if (document.activeElement !== $("r-budget")) $("r-budget").value = r.daily_budget;
+  if (document.activeElement !== $("r-auto")) $("r-auto").checked = !!r.auto;
+}
+async function recover(dry) {
+  $("rec-out").textContent = "Working…";
+  const d = await (await fetch("/api/library/recover", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({dry_run: dry})})).json();
+  if (!d.success) { $("rec-out").textContent = "⚠️ " + d.error; return; }
+  const items = d.restored || [];
+  $("rec-out").innerHTML = `<b>${items.length}</b> ${dry ? "document(s) can be restored" : "document(s) restored"} · ${d.already_present} already present` +
+    items.slice(0, 80).map(i => `<div class="rec-item">${i.action === 'restored-missing-document' ? '♻️ missing → restored' : '➕ old text added beside new'}: <b>${esc(i.name)}</b> (${esc(i.collection)}, ${i.chars} characters)</div>`).join("");
+  if (!dry) setTimeout(load, 3000);
+}
+async function romanKick() { await fetch("/api/library/roman_kick", {method:"POST"}); setTimeout(status, 800); }
+async function romanStop() { await fetch("/api/library/roman_stop", {method:"POST"}); setTimeout(status, 500); }
+async function romanSettings() {
+  await fetch("/api/library/roman_settings", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({auto: $("r-auto").checked, daily_budget: parseInt($("r-budget").value || "0")})});
+  setTimeout(status, 500);
+}
+async function resync(f) { await fetch("/api/library/resync", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({force: f})}); setTimeout(status, 800); }
+async function learnLoad() {
+  const d = await (await fetch("/api/learning/stats")).json();
+  $("learn-on").checked = d.enabled;
+  $("learn-stats").innerHTML = `<span class="stat">👍 <b>${d.thumbs_up}</b></span><span class="stat">👎 <b>${d.thumbs_down}</b></span><span class="stat">self-corrections <b>${d.self_corrections}</b></span><span class="stat">learned words <b>${d.aliases.length}</b></span><span class="stat">remembered preferences <b>${d.pins}</b></span>`;
+  $("learn-aliases").innerHTML = d.aliases.map(a => `<div>“${esc(a.term)}” → “${esc(a.alias)}” <span class="stat">(${esc(a.source)})</span> <button class="mini" onclick="learnRemove('${esc(a.term)}','${esc(a.alias)}')">remove</button></div>`).join("") || "Nothing learned yet.";
+  $("learn-gaps").innerHTML = d.gaps.map(g => `<div>• ${esc(g.query)} <span class="stat">(${esc(g.reason)} ×${g.count})</span></div>`).join("") || "None.";
+}
+async function learnToggle() { await fetch("/api/learning/toggle", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({on: $("learn-on").checked})}); learnLoad(); }
+async function learnTeach() { await fetch("/api/learning/teach", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({term: $("t-term").value, alias: $("t-alias").value})}); $("t-term").value = $("t-alias").value = ""; learnLoad(); }
+async function learnRemove(t, a) { await fetch("/api/learning/remove", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({term: t, alias: a})}); learnLoad(); }
+async function learnReflect() { const d = await (await fetch("/api/learning/reflect", {method:"POST"})).json(); alert(`Used ${d.requests} request(s); learned ${d.aliases_learned} new word(s).`); learnLoad(); }
+load(); learnLoad(); setInterval(status, 8000);
+</script>
+{% endblock %}

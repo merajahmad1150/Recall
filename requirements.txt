@@ -1,0 +1,31 @@
+# Recall -- Python packages (generated from the real imports in app\; see pyproject.toml for the same list with extras)
+# Install with:  uv pip install -r requirements.txt --python .venv\Scripts\python.exe
+# Python 3.11 is used (torch / ctranslate2 wheels are not yet available for newer versions).
+
+# --- core (needed to run) ---
+flask>=3.0,<4
+waitress>=3.0,<4
+requests>=2.31
+beautifulsoup4>=4.12
+rapidfuzz>=3.0
+numpy>=1.26
+cryptography>=42
+pdfplumber>=0.11
+PyMuPDF>=1.24
+Pillow>=10
+gdown>=5.1
+psutil>=5.9
+qrcode>=7.4
+ddgs>=1.0
+
+# --- meaning / cross-language search (CPU only; the ~470 MB model downloads on first use into models\) ---
+sentence-transformers>=3.0,<6
+torch>=2.2,<3
+
+# --- audio / video transcription with Whisper (large-v3 downloads on first use into models\) ---
+faster-whisper>=1.0,<2
+yt-dlp>=2024.1
+
+# --- fallback OCR (also needs the Tesseract and Poppler PROGRAMS, see README) ---
+pytesseract>=0.3.10
+pdf2image>=1.17

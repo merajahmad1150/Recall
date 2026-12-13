@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ "Welcome" if is_first_ever else "Create Account" }} — Recall{% endblock %}
+{% block auth_content %}
+<div class="auth-wrap"><div class="auth-box">
+  {% if is_first_ever %}
+  <h1>◈ Welcome to Recall</h1>
+  <p>First-time setup. Create your account -- this becomes the owner account and keeps any chat history that already exists.</p>
+  {% else %}
+  <h1>◈ Create Account</h1>
+  <p>Anyone you share your Recall link with needs their own account -- accounts never see each other's chats.</p>
+  {% endif %}
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+  <div class="card">
+    <form method="post">
+      <div class="form-group"><label>Username</label>
+        <input type="text" name="username" autofocus autocomplete="username" placeholder="letters, numbers, _ . -">
+      </div>
+      <div class="form-group"><label>Password</label>
+        <input type="password" name="password" autocomplete="new-password">
+      </div>
+      <div class="form-group"><label>Confirm Password</label>
+        <input type="password" name="password2" autocomplete="new-password">
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%">Create Account & Sign In</button>
+    </form>
+  </div>
+  {% if not is_first_ever %}
+  <p style="color:var(--muted);font-size:13px;margin-top:16px;text-align:center">
+    Already have an account? <a href="/login">Sign in</a>
+  </p>
+  {% endif %}
+</div></div>
+{% endblock %}

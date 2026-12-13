@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Add Document{% endblock %}
+{% block content %}
+<div class="topbar"><h2>📝 Add Text / Poem / Notes</h2></div>
+<div class="content">
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+{% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
+<div class="card">
+<form method="post">
+  <div class="form-group"><label>Collection</label>
+    <select name="collection">{% for col in collections %}<option value="{{ col }}">{{ col|capitalize }}</option>{% endfor %}</select>
+  </div>
+  <div class="form-group"><label>Title</label><input type="text" name="title" placeholder="e.g. Barish Ki Nazm"></div>
+  <div class="form-group"><label>Content</label><textarea name="content" placeholder="Paste your poem, notes, Hadith text, etc."></textarea></div>
+  <button type="submit" class="btn btn-primary">Save</button>
+  <a href="/" class="btn btn-muted" style="margin-left:8px">Cancel</a>
+</form>
+</div>
+</div>{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Upload File{% endblock %}
+{% block content %}
+<div class="topbar"><h2>📤 Upload File</h2></div>
+<div class="content">
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+{% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
+<div class="card">
+<form method="post" enctype="multipart/form-data">
+  <div class="form-group"><label>Collection</label>
+    <select name="collection">{% for col in collections %}<option value="{{ col }}">{{ col|capitalize }}</option>{% endfor %}</select>
+  </div>
+  <div class="form-group"><label>File (PDF, TXT, MD)</label>
+    <input type="file" name="file" accept=".pdf,.txt,.md" style="padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:7px;width:100%;color:var(--text)">
+  </div>
+  <button type="submit" class="btn btn-primary">Upload</button>
+  <a href="/" class="btn btn-muted" style="margin-left:8px">Cancel</a>
+</form>
+<p style="color:var(--muted);font-size:12px;margin-top:12px">
+  Note: if uploading over a tunnel (LocalTunnel/Cloudflare) on mobile fails for large files, that
+  service's request-size limit is the likely cause — try the same WiFi network instead, or Tailscale.
+</p>
+</div>
+</div>{% endblock %}

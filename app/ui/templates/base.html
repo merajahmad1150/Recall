@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>{% block title %}Recall{% endblock %}</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--border:#30363d;--accent:#58a6ff;--accent2:#7c5cbf;--text:#e6edf3;--muted:#8b949e;--green:#3fb950;--red:#f85149;--yellow:#d29922;--mark-bg:#d2992230;--mark:#f0b93e;
+--grad-blue-purple:linear-gradient(135deg,#58a6ff,#a371f7);--grad-pink-orange:linear-gradient(135deg,#f778ba,#ffa657);--grad-green-blue:linear-gradient(135deg,#3fb950,#58a6ff)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;font-size:15px;line-height:1.6;display:flex;flex-direction:column}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+mark{background:var(--mark);color:#0d1117;border-radius:3px;padding:0 3px;font-weight:700}
+button{font-family:inherit}
+
+.mobile-topbar{display:none;align-items:center;gap:10px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--border);flex-shrink:0}
+.mobile-topbar .brand{font-size:16px;font-weight:700;background:var(--grad-blue-purple);-webkit-background-clip:text;background-clip:text;color:transparent;flex:1}
+.hamburger-btn{background:none;border:1px solid var(--border);color:var(--text);width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:16px}
+
+.layout{display:flex;flex:1;overflow:hidden;position:relative}
+
+/* min-height:0 + overflow-y:auto lets the menu scroll when the window is short (it was cut off before) */
+.sidebar{width:220px;background:var(--card);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:16px 12px;gap:4px;flex-shrink:0;transition:margin-left .2s ease;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.sidebar::-webkit-scrollbar{width:6px}.sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:6px}
+.sidebar a{flex-shrink:0}
+.sidebar .logout{position:sticky;bottom:0;background:var(--card);padding-bottom:6px}
+.sidebar .brand{font-size:19px;font-weight:800;background:var(--grad-blue-purple);-webkit-background-clip:text;background-clip:text;color:transparent;padding:8px 8px 16px;border-bottom:1px solid var(--border);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between}
+.sidebar a{color:var(--muted);font-size:14px;padding:8px 10px;border-radius:6px;display:flex;align-items:center;gap:10px;transition:background .12s,color .12s}
+.sidebar a .nav-icon{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}
+.sidebar a:hover{background:var(--border);color:var(--text);text-decoration:none}
+.sidebar a.active{background:linear-gradient(90deg,#58a6ff18,#a371f718);color:var(--accent)}
+.sidebar .spacer{flex:1}
+.sidebar .logout{color:var(--red);margin-top:8px}
+.collapse-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:4px}
+.collapse-btn:hover{color:var(--text)}
+
+body.nav-collapsed .sidebar{margin-left:-220px}
+.reopen-nav-btn{display:none;position:absolute;top:12px;left:12px;z-index:20;background:var(--card);border:1px solid var(--border);color:var(--text);width:34px;height:34px;border-radius:8px;cursor:pointer;font-size:15px}
+body.nav-collapsed .reopen-nav-btn{display:block}
+
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+
+.topbar{padding:12px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;background:var(--card);flex-wrap:wrap;transition:padding-left .2s ease}
+body.nav-collapsed .topbar{padding-left:56px}
+.topbar h2{font-size:16px;font-weight:600}
+.topbar .search-box{display:flex;gap:8px;flex:1;max-width:400px;margin-left:auto}
+.topbar input{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:6px;font-size:13px}
+.topbar input:focus{outline:none;border-color:var(--accent)}
+.topbar button{background:var(--grad-blue-purple);color:#fff;border:none;padding:6px 14px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600}
+
+.content{flex:1;overflow-y:auto;padding:24px}
+
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:20px;margin-bottom:14px}
+
+.form-group{margin-bottom:14px}
+.form-group label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px}
+input[type=text],input[type=password],select,textarea{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:7px;font-size:14px;font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+textarea{min-height:180px;resize:vertical}
+
+.btn{display:inline-block;padding:9px 18px;border-radius:7px;border:none;cursor:pointer;font-size:13px;font-weight:600}
+.btn-primary{background:var(--grad-blue-purple);color:#fff}
+.btn-danger{background:#f8514918;color:var(--red);border:1px solid #f8514930}
+.btn-muted{background:var(--border);color:var(--text)}
+.btn:hover{opacity:.85}
+
+.alert{padding:10px 14px;border-radius:7px;margin-bottom:14px;font-size:13px}
+.alert-error{background:#f8514915;border:1px solid #f8514940;color:#ff8983}
+.alert-success{background:#3fb95015;border:1px solid #3fb95040;color:#56d364}
+
+.badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase}
+.badge.poetry{background:#a371f7;color:#0d1117}
+.badge.hadith{background:#3fb950;color:#0d1117}
+.badge.quran{background:#58a6ff;color:#0d1117}
+.badge.notes{background:#f0b93e;color:#0d1117}
+
+.auth-wrap{display:flex;align-items:center;justify-content:center;min-height:100vh;background:var(--bg)}
+.auth-box{width:100%;max-width:380px;padding:16px}
+.auth-box h1{font-size:28px;background:var(--grad-blue-purple);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:6px}
+.auth-box p{color:var(--muted);font-size:14px;margin-bottom:22px}
+
+.col-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.col-tile{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;transition:border-color .15s;display:block}
+.col-tile:hover{border-color:var(--accent);text-decoration:none}
+.col-tile .icon{font-size:26px;margin-bottom:6px}
+.col-tile .name{font-size:12px;color:var(--text);font-weight:600;text-transform:capitalize}
+
+.doc-list{list-style:none}
+.doc-list li{padding:9px 0;border-bottom:1px solid var(--border);font-size:14px}
+.doc-list li:last-child{border-bottom:none}
+pre{white-space:pre-wrap;word-wrap:break-word;font-family:inherit;font-size:14px;line-height:1.8;color:#c9d1d9}
+
+.sidebar-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:15}
+body.mobile-nav-open .sidebar-backdrop{display:block}
+
+@media(max-width:768px){
+  .mobile-topbar{display:flex}
+  .reopen-nav-btn{display:none !important}
+  body.nav-collapsed .topbar{padding-left:20px}
+  .sidebar{
+    position:fixed; top:0; left:0; bottom:0; z-index:20;
+    transform:translateX(-100%); transition:transform .2s ease;
+    margin-left:0 !important; width:250px; overflow-y:auto;
+  }
+  body.mobile-nav-open .sidebar{ transform:translateX(0); }
+  .topbar .search-box{max-width:none;order:3;flex:0 0 100%;margin-left:0;margin-top:8px}
+}
+</style>
+{% block head %}{% endblock %}
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="recall-logo-svg" viewBox="0 0 32 32">
+      <defs>
+        <linearGradient id="recallLogoGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#58a6ff"/>
+          <stop offset="1" stop-color="#a371f7"/>
+        </linearGradient>
+      </defs>
+      <path d="M16 2 L28 16 L16 30 L4 16 Z" fill="url(#recallLogoGrad)" opacity="0.25"/>
+      <path d="M16 2 L28 16 L16 30 L4 16 Z" fill="none" stroke="url(#recallLogoGrad)" stroke-width="2.2"/>
+      <circle cx="16" cy="10" r="2.3" fill="url(#recallLogoGrad)"/>
+      <circle cx="10" cy="18" r="2.3" fill="url(#recallLogoGrad)"/>
+      <circle cx="22" cy="18" r="2.3" fill="url(#recallLogoGrad)"/>
+      <circle cx="16" cy="24" r="2.3" fill="url(#recallLogoGrad)"/>
+      <path d="M16 10 L10 18 M16 10 L22 18 M10 18 L16 24 M22 18 L16 24"
+            stroke="url(#recallLogoGrad)" stroke-width="1.4" opacity="0.8"/>
+    </symbol>
+  </defs>
+</svg>
+<style>.recall-logo-icon{width:20px;height:20px;vertical-align:-4px;margin-right:2px}</style>
+</head>
+<body>
+
+{% if session.username %}
+<div class="mobile-topbar">
+  <button class="hamburger-btn" onclick="toggleMobileNav()">☰</button>
+  <a href="/chat/new" class="brand" style="text-decoration:none"><svg class="recall-logo-icon"><use href="#recall-logo-svg"/></svg>Recall</a>
+</div>
+<div class="sidebar-backdrop" onclick="closeMobileNav()"></div>
+
+<div class="layout">
+  <button class="reopen-nav-btn" onclick="toggleNavCollapse()" title="Show menu">☰</button>
+  <nav class="sidebar">
+    <div class="brand">
+      <a href="/chat/new" style="text-decoration:none;color:inherit;display:flex;align-items:center" title="New chat"><svg class="recall-logo-icon"><use href="#recall-logo-svg"/></svg>Recall</a>
+      <button class="collapse-btn" onclick="toggleNavCollapse()" title="Hide menu">⟨⟨</button>
+    </div>
+    <a href="/chat"   class="{% if request.path.startswith('/chat') or request.path=='/' %}active{% endif %}"><span class="nav-icon" style="background:#58a6ff25">💬</span> Chat</a>
+    <a href="/dashboard" class="{% if request.path=='/dashboard' %}active{% endif %}"><span class="nav-icon" style="background:#3fb95025">📊</span> Dashboard</a>
+    <a href="/import" class="{% if request.path=='/import' %}active{% endif %}"><span class="nav-icon" style="background:#58a6ff25">📥</span> Import</a>
+    <a href="/library" class="{% if request.path=='/library' %}active{% endif %}"><span class="nav-icon" style="background:#3fb95025">📚</span> Library</a>
+    <a href="/search" class="{% if request.path=='/search' %}active{% endif %}"><span class="nav-icon" style="background:#f0b93e25">🔍</span> Search Docs</a>
+    <a href="/collections" class="{% if request.path=='/collections' %}active{% endif %}"><span class="nav-icon" style="background:#a371f725">🗂️</span> Collections</a>
+    <a href="/images" class="{% if request.path=='/images' %}active{% endif %}"><span class="nav-icon" style="background:#f7788425">🖼️</span> Images</a>
+    <a href="/media"  class="{% if request.path=='/media' %}active{% endif %}"><span class="nav-icon" style="background:#ffa65725">🎬</span> Add Media</a>
+    <a href="/vault"  class="{% if request.path=='/vault' %}active{% endif %}"><span class="nav-icon" style="background:#d2992225">🔐</span> Vault</a>
+    <a href="/add_doc" class="{% if request.path=='/add_doc' %}active{% endif %}"><span class="nav-icon" style="background:#58a6ff25">📝</span> Add Text</a>
+    <a href="/upload"  class="{% if request.path=='/upload' %}active{% endif %}"><span class="nav-icon" style="background:#3fb95025">📤</span> Upload File</a>
+    <a href="/ocr" class="{% if request.path=='/ocr' %}active{% endif %}"><span class="nav-icon" style="background:#a371f725">✨</span> Gemini OCR</a>
+    <a href="/whatsapp" class="{% if request.path=='/whatsapp' %}active{% endif %}"><span class="nav-icon" style="background:#25d36625">💚</span> WhatsApp Import</a>
+    <div class="spacer"></div>
+    {% if session.is_admin %}
+    <a href="/memory" class="{% if request.path=='/memory' %}active{% endif %}"><span class="nav-icon" style="background:#f7788425">🧠</span> Memory</a>
+    <a href="/settings" class="{% if request.path=='/settings' %}active{% endif %}"><span class="nav-icon" style="background:#8b949e25">⚙️</span> Settings</a>
+    {% endif %}
+    <div style="padding:8px 10px;font-size:11px;color:var(--muted)">👤 {{ session.username }}{% if session.is_admin %} (admin){% endif %}</div>
+    <a href="/logout" class="logout">← Logout</a>
+  </nav>
+  <div class="main">
+    {% block content %}{% endblock %}
+  </div>
+</div>
+{% else %}
+  {% block auth_content %}{% endblock %}
+{% endif %}
+
+<script>
+function toggleNavCollapse() {
+  // On mobile, the sidebar's shown/hidden state is driven by
+  // "mobile-nav-open" (via the hamburger button), not "nav-collapsed"
+  // (the desktop collapse mechanism) -- the mobile CSS doesn't respond
+  // to nav-collapsed at all, which is why this "⟨⟨" button used to do
+  // nothing visible on phones. Route to the correct mechanism for
+  // whichever layout is actually active.
+  if (window.innerWidth <= 768) {
+    closeMobileNav();
+    return;
+  }
+  document.body.classList.toggle("nav-collapsed");
+  localStorage.setItem("recall_nav_collapsed", document.body.classList.contains("nav-collapsed") ? "1" : "0");
+}
+if (localStorage.getItem("recall_nav_collapsed") === "1") {
+  document.body.classList.add("nav-collapsed");
+}
+function toggleMobileNav() { document.body.classList.toggle("mobile-nav-open"); }
+function closeMobileNav() { document.body.classList.remove("mobile-nav-open"); }
+
+// Enter moves to the next field (like Tab) in forms; on the last field Enter submits as usual.
+// Not applied to text areas, buttons, the chat box or anything marked data-enter="native".
+document.addEventListener("keydown", function(e) {
+  if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const el = e.target;
+  if (!el || el.tagName !== "INPUT" || el.closest("[data-enter='native']")) return;
+  const t = (el.type || "text").toLowerCase();
+  if (["button", "submit", "checkbox", "radio", "file", "reset"].indexOf(t) !== -1) return;
+  const scope = el.form || document;
+  const fields = Array.from(scope.querySelectorAll("input, select, textarea, button[type=submit]"))
+    .filter(f => !f.disabled && f.type !== "hidden" && f.offsetParent !== null && f.tabIndex !== -1);
+  const i = fields.indexOf(el);
+  if (i === -1 || i === fields.length - 1) return;       // last field: normal Enter (submit)
+  const next = fields[i + 1];
+  if (next.type === "submit" || next.tagName === "BUTTON") return;   // next is the submit button: let Enter submit
+  e.preventDefault();
+  next.focus();
+  if (next.select && next.tagName === "INPUT") try { next.select(); } catch (err) {}
+});
+
+document.addEventListener("keydown", function(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    const target = document.querySelector("#msg-input") || document.querySelector(".topbar input[type=text]");
+    if (target) target.focus();
+  }
+});
+</script>
+
+</body>
+</html>

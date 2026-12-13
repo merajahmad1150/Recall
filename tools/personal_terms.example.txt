@@ -1,0 +1,5 @@
+# Words that must never appear in files you publish (names, places, e-mail handles, private book / author names ...).
+# Copy this file to  personal_terms.txt  (that copy stays on your PC: it is in .gitignore) and add your own lines.
+# tools\scan_secrets.py flags every file line that contains one of them (case-insensitive).
+your-private-name
+your-email-handle

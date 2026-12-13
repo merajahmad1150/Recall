@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block title %}Dashboard{% endblock %}
+{% block head %}
+<style>
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;text-align:center}
+.stat-card .num{font-size:30px;font-weight:800;color:var(--accent);margin-bottom:4px}
+.stat-card .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.breakdown-row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);font-size:14px}
+.breakdown-row:last-child{border-bottom:none}
+</style>
+{% endblock %}
+{% block content %}
+<div class="topbar"><h2>📊 Dashboard</h2></div>
+<div class="content">
+<div class="stat-grid">
+  <div class="stat-card"><div class="num">{{ stats.total_documents }}</div><div class="label">Documents</div></div>
+  <div class="stat-card"><div class="num">{{ stats.total_collections }}</div><div class="label">Collections</div></div>
+  <div class="stat-card"><div class="num">{{ stats.videos_transcribed }}</div><div class="label">Videos Transcribed</div></div>
+  <div class="stat-card"><div class="num">{{ stats.total_images }}</div><div class="label">Tagged Images</div></div>
+  <div class="stat-card"><div class="num">{{ stats.storage_used }}</div><div class="label">Storage Used</div></div>
+  <div class="stat-card"><div class="num">{{ stats.total_chats }}</div><div class="label">Chats</div></div>
+  <div class="stat-card"><div class="num">{{ stats.total_messages }}</div><div class="label">Messages</div></div>
+  <div class="stat-card"><div class="num">{{ stats.memory_rules }}</div><div class="label">Memory Rules</div></div>
+</div>
+<div class="card">
+  <h3 style="margin-bottom:14px">Collection Breakdown</h3>
+  {% if stats.collection_breakdown %}
+    {% for name, count in stats.collection_breakdown.items() %}
+    <div class="breakdown-row"><a href="/collection/{{ name }}">{{ name }}</a><span style="color:var(--muted)">{{ count }} doc(s)</span></div>
+    {% endfor %}
+  {% else %}<p style="color:var(--muted);font-size:13px">No collections yet.</p>{% endif %}
+</div>
+<div style="margin-top:16px">
+  <a href="/api/backup_download" class="btn btn-primary">⬇️ Download Full Backup</a>
+</div>
+</div>
+{% endblock %}
